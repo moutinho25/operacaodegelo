@@ -1,0 +1,299 @@
+using UnityEngine;
+
+// Animación del jugador por fotogramas (sin Animator Controller).
+// Solo escucha al PlayerController: no toca la física ni la máquina de estados,
+// así que se puede quitar o cambiar los sprites sin reprogramar nada.
+// Los dibujos deben mirar hacia la DERECHA; hacia la izquierda se voltean solos.
+[RequireComponent(typeof(PlayerController))]
+public class PlayerAnimator : MonoBehaviour
+{
+    [Header("Referencias")]
+    [Tooltip("SpriteRenderer que muestra al pingüino. Si se deja vacío, se busca en este objeto o en sus hijos.")]
+    public SpriteRenderer spriteRenderer;
+
+    [Header("Caminar")]
+    [Tooltip("Fotogramas de caminar, en orden.")]
+    public Sprite[] walkFrames;
+    [Tooltip("Fotogramas por segundo de la animación de caminar.")]
+    [Min(0.1f)] public float walkFps = 10f;
+
+    [Header("Quieto")]
+    [Tooltip("Sprite cuando está quieto. Si se deja vacío, se usa el primer fotograma de caminar.")]
+    public Sprite idleSprite;
+
+    [Header("Salto (en el aire)")]
+    [Tooltip("Fotogramas al empezar el salto (agacharse y estirarse). Se reproducen una vez y se queda el último mientras sube.")]
+    public Sprite[] jumpUpFrames;
+    [Tooltip("Fotogramas por segundo del arranque del salto.")]
+    [Min(0.1f)] public float jumpUpFps = 20f;
+    [Tooltip("Sprite en lo alto del salto (cuando deja de subir).")]
+    public Sprite apexSprite;
+    [Tooltip("Sprite cayendo.")]
+    public Sprite fallSprite;
+    [Tooltip("Velocidad vertical (hacia abajo) a partir de la cual se usa el sprite de caída en vez del de lo alto.")]
+    [Min(0f)] public float fallSpriteSpeed = 3f;
+
+    [Header("Aterrizaje")]
+    [Tooltip("Sprite al tocar el suelo después de estar en el aire.")]
+    public Sprite landSprite;
+    [Tooltip("Segundos que se ve el sprite de aterrizaje.")]
+    [Min(0f)] public float landDuration = 0.1f;
+
+    [Header("Pared (agarrado)")]
+    [Tooltip("Fotogramas al agarrarse a la pared (clavar el piolet). Se reproducen una vez y se queda el último mientras sigue agarrado. Dibujados con la pared a la DERECHA.")]
+    public Sprite[] wallGrabFrames;
+    [Tooltip("Fotogramas por segundo al agarrarse.")]
+    [Min(0.1f)] public float wallGrabFps = 12f;
+    [Tooltip("Fotogramas de deslizarse por la pared. Se repiten en bucle después de los de agarrarse. Si se deja vacío, se queda el último de agarrarse. Dibujados con la pared a la DERECHA.")]
+    public Sprite[] wallSlideFrames;
+    [Tooltip("Fotogramas por segundo del deslizamiento.")]
+    [Min(0.1f)] public float wallSlideFps = 10f;
+
+    [Header("Salto de pared (WALL_JUMP)")]
+    [Tooltip("Fotogramas del salto desde la pared (impulso y vuelo). Se reproducen una vez y se queda el último hasta tocar suelo o pared.")]
+    public Sprite[] wallJumpFrames;
+    [Tooltip("Fotogramas por segundo del salto de pared.")]
+    [Min(0.1f)] public float wallJumpFps = 12f;
+    [Tooltip("Marcar si estos dibujos miran hacia la IZQUIERDA (al revés que los demás).")]
+    public bool wallJumpDrawnFacingLeft = true;
+
+    // El menú "Degelo → Montar sprites del pingüino" ya iguala el tamaño de todas las animaciones
+    // midiendo los dibujos; estos valores son solo para retoques finos (el menú los vuelve a poner a 1).
+    [Header("Retoque de tamaño de cada animación (1 = sin cambios)")]
+    [Tooltip("Tamaño de los dibujos del salto normal (subir, lo alto, caer, aterrizar).")]
+    [Min(0.1f)] public float jumpScale = 1f;
+    [Tooltip("Tamaño de los dibujos de agarrarse a la pared.")]
+    [Min(0.1f)] public float wallGrabScale = 1f;
+    [Tooltip("Tamaño de los dibujos del salto de pared.")]
+    [Min(0.1f)] public float wallJumpScale = 1f;
+
+    [Header("Dirección en el aire")]
+    [Tooltip("En el aire, el dibujo mira hacia donde se mueve si la velocidad horizontal pasa de este valor. Por debajo, mira hacia la última tecla pulsada.")]
+    [Min(0f)] public float airFacingMinSpeed = 0.5f;
+
+    [Header("Ajustes")]
+    [Tooltip("Desactiva los colores de depuración del PlayerController para que no tiñan el sprite.")]
+    public bool disableDebugColors = true;
+
+    private PlayerController controller;
+    private Rigidbody2D body;
+    private float frameTimer;
+    private int frameIndex;
+    private bool jumpStartedGoingUp;   // true si entró en el aire subiendo (salto), false si se cayó de un borde
+    private bool airFromWallJump;      // true si está en el aire por un salto de pared
+    private bool showingWallJumpFrame; // true si el sprite actual es del salto de pared (mira al otro lado)
+    private Vector3 baseVisualScale;   // escala original del objeto del dibujo (hijo Visual)
+    private bool canScaleVisual;       // solo se escala si el dibujo está en un hijo (si no, se escalaría el collider)
+    private float landTimer;
+    private bool wallSlideLooping;     // true cuando en la pared ya acabó de agarrarse y se está deslizando
+
+    private void Awake()
+    {
+        controller = GetComponent<PlayerController>();
+        body = GetComponent<Rigidbody2D>();
+        if (spriteRenderer == null)
+            spriteRenderer = GetComponentInChildren<SpriteRenderer>();
+
+        if (spriteRenderer != null)
+        {
+            canScaleVisual = spriteRenderer.transform != transform;
+            baseVisualScale = spriteRenderer.transform.localScale;
+
+            // Si el dibujo se ha movido de lado (p. ej. arrastrando "Visual" en la Scene), ya no coincide con la hitbox
+            if (canScaleVisual && Mathf.Abs(spriteRenderer.transform.localPosition.x) > 0.01f)
+                Debug.LogWarning($"El dibujo del jugador ('{spriteRenderer.name}') está desplazado {spriteRenderer.transform.localPosition.x} en X " +
+                                 "respecto a su hitbox. Pon su Position X a 0 o usa el menú Degelo → Montar sprites del pingüino.", spriteRenderer);
+        }
+
+        if (disableDebugColors)
+        {
+            controller.colorByState = false;
+            if (spriteRenderer != null) spriteRenderer.color = Color.white;
+        }
+    }
+
+    private void OnEnable()
+    {
+        controller.OnStateChanged += HandleStateChanged;
+    }
+
+    private void OnDisable()
+    {
+        controller.OnStateChanged -= HandleStateChanged;
+    }
+
+    private static bool IsAirborne(PlayerState s) => s == PlayerState.Fall || s == PlayerState.WallJump;
+    private static bool IsOnGround(PlayerState s) => s == PlayerState.Idle || s == PlayerState.Walk;
+
+    // Al cambiar de estado, la animación empieza desde el primer fotograma
+    // (las comprobaciones de abajo dependen de que PlayerController cambie la velocidad ANTES que el estado)
+    private void HandleStateChanged(PlayerState previous, PlayerState current)
+    {
+        // Pasar de WallJump a Fall es seguir en el aire: no reinicia la animación del salto
+        if (IsAirborne(current) && IsAirborne(previous))
+            return;
+
+        frameTimer = 0f;
+        frameIndex = 0;
+        wallSlideLooping = false;
+
+        if (IsAirborne(current))
+        {
+            jumpStartedGoingUp = VerticalSpeed() > 0.1f || current == PlayerState.WallJump;
+            airFromWallJump = current == PlayerState.WallJump;
+        }
+
+        // Aterrizaje: solo si venía del aire
+        if (IsOnGround(current) && IsAirborne(previous))
+            landTimer = landDuration;
+    }
+
+    private float VerticalSpeed() => body != null ? body.linearVelocity.y : 0f;
+
+    private void Update()
+    {
+        if (spriteRenderer == null) return;
+
+        PlayerState state = controller.CurrentState;
+        bool onWall = state == PlayerState.WallSlide && (HasFrames(wallGrabFrames) || HasFrames(wallSlideFrames));
+
+        // Time.deltaTime vale 0 con la mochila abierta, así que la animación también se pausa
+        float dt = Time.deltaTime;
+        Sprite sprite = null;
+        showingWallJumpFrame = false;
+
+        if (onWall)
+        {
+            sprite = WallSprite(dt);
+        }
+        else if (IsAirborne(state))
+        {
+            sprite = AirSprite(dt);
+        }
+        else if (IsOnGround(state) && landTimer > 0f && landSprite != null)
+        {
+            landTimer -= dt;
+            sprite = landSprite;
+        }
+        else if (state == PlayerState.Walk && HasFrames(walkFrames))
+        {
+            sprite = Loop(walkFrames, walkFps, dt);
+        }
+
+        // Resto de estados (quieto, o pared sin dibujos): sprite fijo
+        if (sprite == null)
+            sprite = idleSprite != null ? idleSprite : (HasFrames(walkFrames) ? walkFrames[0] : null);
+
+        if (sprite != null) spriteRenderer.sprite = sprite;
+
+        // Tamaño según la animación (el pivote está en los pies o en la pared, así que no se despega)
+        if (canScaleVisual)
+        {
+            float scale = 1f;
+            if (showingWallJumpFrame) scale = wallJumpScale;
+            else if (onWall) scale = wallGrabScale;
+            else if (IsJumpSprite(sprite)) scale = jumpScale;
+            spriteRenderer.transform.localScale = baseVisualScale * scale;
+        }
+
+        // Los dibujos miran a la derecha: se voltean al mirar a la izquierda.
+        // En la pared manda el lado de la pared (el piolet siempre va hacia ella).
+        // Los del salto de pared pueden estar dibujados al revés (mirando a la izquierda).
+        int facing = VisualFacing(state);
+        if (onWall && controller.WallDirection != 0)
+            spriteRenderer.flipX = controller.WallDirection < 0;
+        else if (showingWallJumpFrame && wallJumpDrawnFacingLeft)
+            spriteRenderer.flipX = facing > 0;
+        else
+            spriteRenderer.flipX = facing < 0;
+    }
+
+    // Hacia dónde mira el dibujo (1 = derecha, -1 = izquierda).
+    // En el aire manda hacia dónde se mueve de verdad, no la tecla pulsada:
+    // así, al saltar de la pared a la derecha con A pulsada, no se voltea al revés.
+    // Si casi no se mueve en horizontal, se usa la dirección del PlayerController.
+    private int VisualFacing(PlayerState state)
+    {
+        if (IsAirborne(state) && body != null && Mathf.Abs(body.linearVelocity.x) > airFacingMinSpeed)
+            return body.linearVelocity.x > 0f ? 1 : -1;
+        return controller.FacingDirection;
+    }
+
+    // Sprite en la pared: primero clavar el piolet (una vez) y después deslizarse en bucle.
+    // Sin dibujos de deslizar, se queda el último de agarrarse.
+    private Sprite WallSprite(float dt)
+    {
+        bool hasGrab = HasFrames(wallGrabFrames);
+        bool hasSlide = HasFrames(wallSlideFrames);
+
+        if (hasGrab && !wallSlideLooping)
+        {
+            frameTimer += dt;
+            int index = (int)(frameTimer * wallGrabFps);
+            if (index < wallGrabFrames.Length || !hasSlide)
+                return wallGrabFrames[Mathf.Min(index, wallGrabFrames.Length - 1)];
+
+            // Acabó el agarre: el bucle de deslizar empieza desde su primer fotograma
+            wallSlideLooping = true;
+            frameTimer = 0f;
+            frameIndex = 0;
+            return wallSlideFrames[0];
+        }
+
+        return Loop(wallSlideFrames, wallSlideFps, dt);
+    }
+
+    // Sprite en el aire: arranque del salto mientras sube, luego lo alto y la caída
+    private Sprite AirSprite(float dt)
+    {
+        float vy = VerticalSpeed();
+
+        // Salto de pared: impulso y vuelo una vez, y se queda el último.
+        // Si al acabar ya cae deprisa, pasa al sprite de caída normal.
+        if (airFromWallJump && HasFrames(wallJumpFrames))
+        {
+            frameTimer += dt;
+            int frame = (int)(frameTimer * wallJumpFps);
+            bool finished = frame >= wallJumpFrames.Length - 1;
+            if (!(finished && vy < -fallSpriteSpeed && fallSprite != null))
+            {
+                showingWallJumpFrame = true;
+                return wallJumpFrames[Mathf.Min(frame, wallJumpFrames.Length - 1)];
+            }
+        }
+
+        if (vy > 0f && jumpStartedGoingUp && HasFrames(jumpUpFrames))
+        {
+            // Se reproduce una vez y se queda en el último fotograma
+            frameTimer += dt;
+            int index = Mathf.Min((int)(frameTimer * jumpUpFps), jumpUpFrames.Length - 1);
+            return jumpUpFrames[index];
+        }
+
+        if (vy < -fallSpriteSpeed && fallSprite != null) return fallSprite;
+        if (apexSprite != null) return apexSprite;
+        return fallSprite;
+    }
+
+    private Sprite Loop(Sprite[] frames, float fps, float dt)
+    {
+        frameTimer += dt;
+        float frameDuration = 1f / fps;
+        while (frameTimer >= frameDuration)
+        {
+            frameTimer -= frameDuration;
+            frameIndex = (frameIndex + 1) % frames.Length;
+        }
+        return frames[frameIndex];
+    }
+
+    private static bool HasFrames(Sprite[] frames) => frames != null && frames.Length > 0;
+
+    // ¿Es uno de los dibujos del salto normal?
+    private bool IsJumpSprite(Sprite s)
+    {
+        if (s == null) return false;
+        if (s == apexSprite || s == fallSprite || s == landSprite) return true;
+        return HasFrames(jumpUpFrames) && System.Array.IndexOf(jumpUpFrames, s) >= 0;
+    }
+}

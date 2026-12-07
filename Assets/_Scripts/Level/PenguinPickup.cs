@@ -1,0 +1,101 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Events;
+
+// Pingüino esperando rescate en una cornisa (sección 7 del documento de diseño).
+// Al acercarse el jugador, salta dentro de la mochila y desaparece de la escena.
+// Si el jugador muere ANTES de llegar a otro checkpoint y pierde a este pingüino,
+// el pingüino vuelve a aparecer en su sitio para poder rescatarlo otra vez.
+// Necesita un Collider2D marcado como "Is Trigger" (algo más grande que el pingüino).
+[RequireComponent(typeof(Collider2D))]
+public class PenguinPickup : MonoBehaviour
+{
+    [Tooltip("Volver a aparecer si se pierde al morir sin haber llegado a un checkpoint nuevo.")]
+    public bool respawnIfLost = true;
+
+    [Tooltip("Especie del pingüino (solo cambia el aspecto).")]
+    public PenguinSpecies species = PenguinSpecies.Adelie;
+    [Tooltip("Elegir una especie al azar al empezar (ignora la de arriba).")]
+    public bool randomSpecies;
+    [Tooltip("Random = según la probabilidad de InfiltratorRules. Antes del primer checkpoint siempre es sano (regla de justicia).")]
+    public InfiltratorMode infiltratorMode = InfiltratorMode.Random;
+
+    [Header("Eventos")]
+    [Tooltip("Se lanza al rescatarlo. Servirá para el diálogo de rescate (paso 7).")]
+    public UnityEvent onRescued;
+
+    // Datos del rescate, para saber si debe volver a aparecer.
+    // Si se rescata otra vez, vuelve el MISMO pingüino (sigue siendo sano o infiltrado).
+    private Backpack rescuedBy;
+    private PlayerRespawn rescuedRespawn;
+    private PenguinData rescuedPenguin;
+    private Checkpoint checkpointAtRescue;
+
+    // Al añadir el componente en el editor, marca el collider como trigger
+    private void Reset()
+    {
+        GetComponent<Collider2D>().isTrigger = true;
+    }
+
+    private void Awake()
+    {
+        if (randomSpecies)
+        {
+            PenguinSpecies[] all = (PenguinSpecies[])System.Enum.GetValues(typeof(PenguinSpecies));
+            species = all[Random.Range(0, all.Length)];
+        }
+
+        if (!GetComponent<Collider2D>().isTrigger)
+            Debug.LogWarning("PenguinPickup: el Collider2D debe tener 'Is Trigger' marcado.", this);
+    }
+
+    private void OnTriggerEnter2D(Collider2D other)
+    {
+        Backpack backpack = other.GetComponentInParent<Backpack>();
+        if (backpack == null) return;
+
+        PlayerRespawn respawn = backpack.GetComponent<PlayerRespawn>();
+        if (respawn != null && respawn.IsDead) return;
+
+        if (rescuedPenguin == null)
+            rescuedPenguin = backpack.AddPenguin(species, infiltratorMode);
+        else
+            backpack.AddPenguin(rescuedPenguin);
+        onRescued.Invoke();
+
+        if (respawnIfLost)
+        {
+            rescuedBy = backpack;
+            rescuedRespawn = respawn;
+            checkpointAtRescue = respawn != null ? respawn.CurrentCheckpoint : null;
+            // Se suscribe aquí (y no en OnEnable) porque el objeto queda desactivado
+            rescuedBy.OnPenguinsLostOnDeath += HandlePenguinsLost;
+        }
+
+        gameObject.SetActive(false);
+    }
+
+    private void OnDestroy()
+    {
+        StopListening();
+    }
+
+    // Vuelve a aparecer solo si este pingüino se ha perdido y el jugador
+    // sigue con el mismo checkpoint que cuando lo rescató
+    private void HandlePenguinsLost(List<PenguinData> lost)
+    {
+        if (!lost.Contains(rescuedPenguin)) return;
+
+        Checkpoint current = rescuedRespawn != null ? rescuedRespawn.CurrentCheckpoint : null;
+        if (current != checkpointAtRescue) return;
+
+        StopListening();
+        gameObject.SetActive(true);
+    }
+
+    private void StopListening()
+    {
+        if (rescuedBy != null) rescuedBy.OnPenguinsLostOnDeath -= HandlePenguinsLost;
+        rescuedBy = null;
+    }
+}

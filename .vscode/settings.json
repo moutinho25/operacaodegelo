@@ -1,0 +1,22 @@
+{
+    "files.exclude": {
+        "**/.DS_Store": true,
+        "**/*.meta": true,
+        "Library/": true,
+        "Temp/": true,
+        "Logs/": true,
+        "obj/": true,
+        "UserSettings/": true
+    },
+    "search.exclude": {
+        "Library/": true,
+        "Temp/": true,
+        "Logs/": true
+    },
+    "files.watcherExclude": {
+        "**/Library/**": true,
+        "**/Temp/**": true,
+        "**/Logs/**": true
+    },
+    "dotnet.defaultSolution": "Operacao_Degelo.slnx"
+}
