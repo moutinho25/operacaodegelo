@@ -113,5 +113,6 @@
 - **⚠️ PRÓXIMA SESIÓN — cuando el usuario diga "seguir":** abrir [pendiente_unity.md](pendiente_unity.md) y empezar por la **parte 0**: probar el nuevo control en el aire (`airAcceleration`). Después, la **Parte A** (prefabs; las instrucciones clic a clic ya se le dieron el 27/10, pero no las hizo). Una parte cada vez.
 - **Lo siguiente (decidido el 27/10):** el usuario va a **construir primero los niveles** de §11 en `GameScene`, y **después** haremos el paso 7 (diálogos). Guía en [pendiente_unity.md](pendiente_unity.md): empezar por la parte marcada con ⏭️. Antes de programar los diálogos, leer §9 del documento de diseño.
 - **Notas del entorno:**
+  - **GitHub (07/12/2026):** repositorio privado https://github.com/moutinho25/Operacao_Degelo, rama `main`. Colaborador invitado: V1323. Instrucciones para el grupo en `README.md`. `.gitignore` de Unity en la raíz (excluye `Library`, `Temp`, `Logs`, `UserSettings`, `.csproj`/`.slnx`). Escenas y prefabs: una persona cada vez (git no los mezcla bien).
   - En la raíz del proyecto hay una **carpeta vacía** llamada `CLAUDE.md`. Este archivo vive en `.claude/CLAUDE.md` por eso.
   - VS Code está configurado en `.vscode/settings.json`, que excluye `Library` y usa `Operacao_Degelo.slnx`. En Unity hay que elegir VS Code como External Script Editor.
