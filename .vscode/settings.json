@@ -18,5 +18,5 @@
         "**/Temp/**": true,
         "**/Logs/**": true
     },
-    "dotnet.defaultSolution": "Operacao_Degelo.slnx"
+    "dotnet.defaultSolution": "degelo-final.slnx"
 }
