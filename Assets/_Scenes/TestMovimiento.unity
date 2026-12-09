@@ -5073,19 +5073,19 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2556783435177278221, guid: 64c4c09ea27634348a5cb38cba495773, type: 3}
       propertyPath: m_LocalScale.x
-      value: 1.8499738
+      value: 0.5999465
       objectReference: {fileID: 0}
     - target: {fileID: 2556783435177278221, guid: 64c4c09ea27634348a5cb38cba495773, type: 3}
       propertyPath: m_LocalScale.y
-      value: 1.3000501
+      value: 0.80005085
       objectReference: {fileID: 0}
     - target: {fileID: 2556783435177278221, guid: 64c4c09ea27634348a5cb38cba495773, type: 3}
       propertyPath: m_LocalPosition.x
-      value: -7.557307
+      value: -9.759522
       objectReference: {fileID: 0}
     - target: {fileID: 2556783435177278221, guid: 64c4c09ea27634348a5cb38cba495773, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 31.581305
+      value: 31.857042
       objectReference: {fileID: 0}
     - target: {fileID: 2556783435177278221, guid: 64c4c09ea27634348a5cb38cba495773, type: 3}
       propertyPath: m_LocalPosition.z
