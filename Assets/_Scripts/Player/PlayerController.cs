@@ -76,6 +76,15 @@ public class PlayerController : MonoBehaviour
     // Mientras es true no se puede caminar ni saltar (la gravedad sigue funcionando).
     public bool MovementLocked { get; set; }
 
+    // Dormido: lo pone el PlayerAnimator. Mientras es true, la primera pulsación (mover o saltar)
+    // no mueve al jugador: lanza OnWakeRequested para que se despierte primero.
+    public bool IsAsleep { get; set; }
+    public event Action OnWakeRequested;
+
+    // Bloqueo temporal (p. ej. mientras se despierta). Aparte de MovementLocked para no pisarse con la cámara.
+    private float lockTimer;
+    public void LockMovement(float seconds) => lockTimer = Mathf.Max(lockTimer, seconds);
+
     // Aviso cuando cambia el estado (anterior, nuevo). Lo usará la estamina física en el paso 2.
     public event Action<PlayerState, PlayerState> OnStateChanged;
 
@@ -164,10 +173,21 @@ public class PlayerController : MonoBehaviour
         if (Time.timeScale == 0f) return;
 
         // Movimiento bloqueado (mirando abajo): se queda quieto y no se guardan saltos
-        if (MovementLocked)
+        if (MovementLocked || lockTimer > 0f)
         {
+            if (lockTimer > 0f) lockTimer -= Time.deltaTime;
             moveInput = 0f;
             jumpBufferTimer = 0f;
+            return;
+        }
+
+        // Dormido: la primera pulsación solo lo despierta
+        if (IsAsleep && (Mathf.Abs(moveAction.ReadValue<float>()) > 0.1f || jumpAction.WasPressedThisFrame()))
+        {
+            IsAsleep = false;
+            moveInput = 0f;
+            jumpBufferTimer = 0f;
+            OnWakeRequested?.Invoke();
             return;
         }
 

@@ -21,6 +21,24 @@ public class PlayerAnimator : MonoBehaviour
     [Tooltip("Sprite cuando está quieto. Si se deja vacío, se usa el primer fotograma de caminar.")]
     public Sprite idleSprite;
 
+    [Header("Dormirse (quieto mucho rato)")]
+    [Tooltip("Segundos quieto en el suelo antes de empezar a dormirse.")]
+    [Min(0f)] public float secondsToFallAsleep = 15f;
+    [Tooltip("Fotogramas de quedarse dormido. Se reproducen una vez.")]
+    public Sprite[] fallAsleepFrames;
+    [Tooltip("Fotogramas por segundo de quedarse dormido.")]
+    [Min(0.1f)] public float fallAsleepFps = 8f;
+    [Tooltip("Fotogramas de durmiendo (respira e inspira). Se repiten en bucle hasta que el jugador se mueva.")]
+    public Sprite[] sleepFrames;
+    [Tooltip("Fotogramas por segundo de durmiendo.")]
+    [Min(0.1f)] public float sleepFps = 6f;
+    [Tooltip("Fotogramas de despertarse (sobresalto). Se reproducen una vez cuando el jugador pulsa mover o saltar estando dormido. Mientras tanto no se puede mover.")]
+    public Sprite[] wakeUpFrames;
+    [Tooltip("Fotogramas por segundo de despertarse.")]
+    [Min(0.1f)] public float wakeUpFps = 3f;
+    [Tooltip("Segundos extra quieto (con el sprite de parado) después de despertarse, antes de poder moverse.")]
+    [Min(0f)] public float wakeUpCooldown = 0.2f;
+
     [Header("Salto (en el aire)")]
     [Tooltip("Fotogramas al empezar el salto (agacharse y estirarse). Se reproducen una vez y se queda el último mientras sube.")]
     public Sprite[] jumpUpFrames;
@@ -86,6 +104,9 @@ public class PlayerAnimator : MonoBehaviour
     private bool canScaleVisual;       // solo se escala si el dibujo está en un hijo (si no, se escalaría el collider)
     private float landTimer;
     private bool wallSlideLooping;     // true cuando en la pared ya acabó de agarrarse y se está deslizando
+    private float idleTimer;           // segundos seguidos quieto en el suelo
+    private bool sleepLooping;         // true cuando ya acabó de dormirse y está durmiendo en bucle
+    private float wakeTimer = -1f;     // tiempo desde que empezó a despertarse (-1 = no se está despertando)
 
     private void Awake()
     {
@@ -115,11 +136,32 @@ public class PlayerAnimator : MonoBehaviour
     private void OnEnable()
     {
         controller.OnStateChanged += HandleStateChanged;
+        controller.OnWakeRequested += HandleWakeRequested;
     }
 
     private void OnDisable()
     {
         controller.OnStateChanged -= HandleStateChanged;
+        controller.OnWakeRequested -= HandleWakeRequested;
+        controller.IsAsleep = false;
+    }
+
+    // El jugador ha pulsado algo estando dormido: animación de despertar y, mientras dura
+    // (más wakeUpCooldown con el sprite de parado), no se puede mover. Así no se desliza.
+    private void HandleWakeRequested()
+    {
+        idleTimer = 0f;
+        sleepLooping = false;
+        frameTimer = 0f;
+        frameIndex = 0;
+
+        float duration = wakeUpCooldown;
+        if (HasFrames(wakeUpFrames))
+        {
+            wakeTimer = 0f;
+            duration += wakeUpFrames.Length / wakeUpFps;
+        }
+        controller.LockMovement(duration);
     }
 
     private static bool IsAirborne(PlayerState s) => s == PlayerState.Fall || s == PlayerState.WallJump;
@@ -136,6 +178,8 @@ public class PlayerAnimator : MonoBehaviour
         frameTimer = 0f;
         frameIndex = 0;
         wallSlideLooping = false;
+        sleepLooping = false;
+        idleTimer = 0f;   // cualquier cambio de estado (caminar, saltar...) lo despierta
 
         if (IsAirborne(current))
         {
@@ -162,7 +206,23 @@ public class PlayerAnimator : MonoBehaviour
         Sprite sprite = null;
         showingWallJumpFrame = false;
 
-        if (onWall)
+        // Despertarse: solo en el suelo; si salta o se agarra, mandan esas animaciones
+        if (wakeTimer >= 0f && !IsOnGround(state))
+            wakeTimer = -1f;
+
+        if (wakeTimer >= 0f)
+        {
+            wakeTimer += dt;
+            int index = (int)(wakeTimer * wakeUpFps);
+            if (index < wakeUpFrames.Length) sprite = wakeUpFrames[index];
+            else wakeTimer = -1f;
+        }
+
+        if (sprite != null)
+        {
+            // ya está elegido (despertándose)
+        }
+        else if (onWall)
         {
             sprite = WallSprite(dt);
         }
@@ -179,6 +239,18 @@ public class PlayerAnimator : MonoBehaviour
         {
             sprite = Loop(walkFrames, walkFps, dt);
         }
+        else if (state == PlayerState.Idle)
+        {
+            sprite = SleepSprite(dt);   // null mientras no lleva bastante rato quieto
+        }
+
+        if (state != PlayerState.Idle)
+            idleTimer = 0f;
+
+        // Dormido (o durmiéndose): el controlador no se moverá con la primera pulsación
+        controller.IsAsleep = state == PlayerState.Idle && wakeTimer < 0f
+                              && idleTimer >= secondsToFallAsleep
+                              && (HasFrames(fallAsleepFrames) || HasFrames(sleepFrames));
 
         // Resto de estados (quieto, o pared sin dibujos): sprite fijo
         if (sprite == null)
@@ -241,6 +313,39 @@ public class PlayerAnimator : MonoBehaviour
         }
 
         return Loop(wallSlideFrames, wallSlideFps, dt);
+    }
+
+    // Quieto: al pasar secondsToFallAsleep, se duerme (una vez) y después duerme en bucle.
+    // Devuelve null mientras todavía no toca (se usa el sprite de quieto).
+    private Sprite SleepSprite(float dt)
+    {
+        bool hasFallAsleep = HasFrames(fallAsleepFrames);
+        bool hasSleep = HasFrames(sleepFrames);
+        if (!hasFallAsleep && !hasSleep) return null;
+
+        if (idleTimer < secondsToFallAsleep)
+        {
+            idleTimer += dt;
+            if (idleTimer < secondsToFallAsleep) return null;
+            frameTimer = 0f;
+            frameIndex = 0;
+        }
+
+        if (hasFallAsleep && !sleepLooping)
+        {
+            frameTimer += dt;
+            int index = (int)(frameTimer * fallAsleepFps);
+            if (index < fallAsleepFrames.Length || !hasSleep)
+                return fallAsleepFrames[Mathf.Min(index, fallAsleepFrames.Length - 1)];
+
+            // Ya se durmió: el bucle empieza desde su primer fotograma
+            sleepLooping = true;
+            frameTimer = 0f;
+            frameIndex = 0;
+            return sleepFrames[0];
+        }
+
+        return Loop(sleepFrames, sleepFps, dt);
     }
 
     // Sprite en el aire: arranque del salto mientras sube, luego lo alto y la caída

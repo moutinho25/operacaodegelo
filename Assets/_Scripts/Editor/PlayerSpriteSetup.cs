@@ -55,6 +55,17 @@ public static class PlayerSpriteSetup
     // En el juego se usan 3-6; los colgados (1, 2, 7, 8) no, porque la pared ya usa Parede_4..7.
     static readonly int[] WallJumpFrameNumbers = { 3, 4, 5, 6 };
 
+    // ---------- Dormirse (Dormirse_1..16) y durmiendo (Dormido_1..14) ----------
+    // Cada fotograma viene recortado con un lienzo de tamaño distinto, así que el pivote se calcula
+    // en cada uno: altura de los pies y centro de los pies (filas de abajo del dibujo), con el mismo
+    // desplazamiento que tiene el pivote de Andar_1 respecto a sus pies, para que no dé un salto al dormirse.
+    const int FallAsleepFrameCount = 16;
+    const int SleepFrameCount = 14;
+    // Despertar_1..2: mismo dibujante y escala que los de dormir (mismo PPU), pivote también en los pies
+    const int WakeUpFrameCount = 2;
+    // Parte de abajo del dibujo (fracción de su alto) que se usa para encontrar el centro de los pies
+    const float FeetBandFraction = 0.08f;
+
     // Altura del pingüino respecto a la altura del collider (1 = igual de alto)
     const float HeightFactor = 1f;
 
@@ -206,6 +217,55 @@ public static class PlayerSpriteSetup
             if (wallJump[i] == null) return;
         }
 
+        // ---------- 5. Sprites de dormirse y durmiendo ----------
+        Sprite[] fallAsleep = null, sleep = null, wakeUp = null;
+        if (File.Exists($"{Folder}/Dormirse_1.png"))
+        {
+            string[] sleepPaths = new string[FallAsleepFrameCount + SleepFrameCount];
+            for (int i = 0; i < FallAsleepFrameCount; i++) sleepPaths[i] = $"{Folder}/Dormirse_{i + 1}.png";
+            for (int i = 0; i < SleepFrameCount; i++) sleepPaths[FallAsleepFrameCount + i] = $"{Folder}/Dormido_{i + 1}.png";
+
+            float sleepArea = AverageVisibleArea(sleepPaths);
+            if (sleepArea <= 0f) return;
+            float sleepPixelsPerUnit = WalkPixelsPerUnit * Mathf.Sqrt(sleepArea / walkArea);
+            Debug.Log($"Sprites del pingüino — píxeles por unidad de dormir: {sleepPixelsPerUnit:0}");
+
+            // Distancia (en píxeles de caminar) del pivote de Andar_1 al centro de sus pies, pasada a la escala de dormir
+            float walkFeetCenter = FindFeetCenterX(walkPaths[0]);
+            float pivotOffset = (WalkPivotXPixels - walkFeetCenter) * sleepPixelsPerUnit / WalkPixelsPerUnit;
+
+            Sprite[] all = new Sprite[sleepPaths.Length];
+            for (int i = 0; i < sleepPaths.Length; i++)
+            {
+                float feetY = FindFeetY(sleepPaths[i]);
+                if (feetY < 0f) return;
+                float pivotX = FindFeetCenterX(sleepPaths[i]) + pivotOffset;
+                all[i] = ImportSprite(sleepPaths[i], sleepPixelsPerUnit, pivotX, feetY);
+                if (all[i] == null) return;
+            }
+            fallAsleep = new Sprite[FallAsleepFrameCount];
+            sleep = new Sprite[SleepFrameCount];
+            System.Array.Copy(all, 0, fallAsleep, 0, FallAsleepFrameCount);
+            System.Array.Copy(all, FallAsleepFrameCount, sleep, 0, SleepFrameCount);
+
+            if (File.Exists($"{Folder}/Despertar_1.png"))
+            {
+                wakeUp = new Sprite[WakeUpFrameCount];
+                for (int i = 0; i < WakeUpFrameCount; i++)
+                {
+                    string path = $"{Folder}/Despertar_{i + 1}.png";
+                    float feetY = FindFeetY(path);
+                    if (feetY < 0f) return;
+                    wakeUp[i] = ImportSprite(path, sleepPixelsPerUnit, FindFeetCenterX(path) + pivotOffset, feetY);
+                    if (wakeUp[i] == null) return;
+                }
+            }
+        }
+        else
+        {
+            Debug.LogWarning($"No están los sprites de dormir ({Folder}/Dormirse_1.png): el pingüino no se dormirá.");
+        }
+
         // Componente de animación
         PlayerAnimator animator = player.GetComponent<PlayerAnimator>();
         if (animator == null)
@@ -225,6 +285,9 @@ public static class PlayerSpriteSetup
         animator.wallSlideFrames = slide;
         animator.wallJumpFrames = wallJump;
         animator.wallJumpDrawnFacingLeft = true;
+        animator.fallAsleepFrames = fallAsleep;
+        animator.sleepFrames = sleep;
+        animator.wakeUpFrames = wakeUp;
 
         // Los tamaños ya salen iguales al medirlos: los retoques vuelven a 1
         animator.jumpScale = 1f;
@@ -292,6 +355,41 @@ public static class PlayerSpriteSetup
                     count++;
                 }
 
+        return count > 0 ? (float)(sumX / count) : w * 0.5f;
+    }
+
+    // Centro horizontal de los pies: media de los píxeles visibles en la franja de abajo del dibujo
+    // (FeetBandFraction de su alto). Devuelve píxeles desde la izquierda.
+    private static float FindFeetCenterX(string path)
+    {
+        Texture2D tex = new Texture2D(2, 2);
+        tex.LoadImage(File.ReadAllBytes(path));
+        Color32[] pixels = tex.GetPixels32();
+        int w = tex.width, h = tex.height;
+        Object.DestroyImmediate(tex);
+
+        // Filas visibles más baja y más alta (en Texture2D la fila 0 es la de abajo)
+        int bottom = -1, top = -1;
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+                if (pixels[y * w + x].a > 128)
+                {
+                    if (bottom < 0) bottom = y;
+                    top = y;
+                    break;
+                }
+        if (bottom < 0) return w * 0.5f;
+
+        int bandTop = bottom + Mathf.Max(1, Mathf.RoundToInt((top - bottom) * FeetBandFraction));
+        double sumX = 0;
+        long count = 0;
+        for (int y = bottom; y <= bandTop; y++)
+            for (int x = 0; x < w; x++)
+                if (pixels[y * w + x].a > 128)
+                {
+                    sumX += x;
+                    count++;
+                }
         return count > 0 ? (float)(sumX / count) : w * 0.5f;
     }
 
