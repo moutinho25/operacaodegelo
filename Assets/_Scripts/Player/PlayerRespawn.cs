@@ -88,8 +88,18 @@ public class PlayerRespawn : MonoBehaviour
                    && (previous == PlayerState.Fall || previous == PlayerState.WallJump);
         if (!landed || fatalFallHeight <= 0f) return;
 
-        if (fallStartY - transform.position.y > fatalFallHeight)
+        float fallen = fallStartY - transform.position.y;
+        if (fallen > fatalFallHeight)
+        {
+            Debug.Log($"Muerte por caída: {fallen:0.0} unidades (máximo {fatalFallHeight:0.0}).", this);
             Die();
+        }
+    }
+
+    // Empieza a contar la caída desde aquí (lo usan los pinchos: frenan la caída y quitan estamina, pero no matan)
+    public void ResetFall()
+    {
+        fallStartY = transform.position.y;
     }
 
     public void SetCheckpoint(Checkpoint checkpoint)
