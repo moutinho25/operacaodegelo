@@ -2,6 +2,9 @@ using System;
 using System.Collections;
 using UnityEngine;
 
+// Causa de la muerte (para que la animación sepa qué enseñar)
+public enum DeathCause { Other, Fall }
+
 // Muerte y reaparición del jugador (sección 10 del documento de diseño).
 // Muere si el calor llega a 0 o si cae desde demasiada altura sin frenar.
 // Reaparece en el último checkpoint (o en el inicio) con calor y estamina llenos.
@@ -15,6 +18,8 @@ public class PlayerRespawn : MonoBehaviour
     [Header("Reaparición")]
     [Tooltip("Segundos entre la muerte y la reaparición.")]
     [Min(0f)] public float respawnDelay = 1f;
+    [Tooltip("Muerte por CAÍDA con animación: reaparece al llegar al último fotograma, más estos segundos extra (0 = justo al llegar).")]
+    [Min(0f)] public float fallDeathExtraDelay = 0f;
     [Tooltip("Parte de los pingüinos de la mochila que se pierden al morir (0.25 = 25 %). La usará la mochila (paso 4).")]
     [Range(0f, 1f)] public float penguinLossOnDeath = 0.25f;
     [Tooltip("Cámara que se recoloca al reaparecer. Si está vacío, se busca sola.")]
@@ -27,9 +32,14 @@ public class PlayerRespawn : MonoBehaviour
     // Avisos para otros sistemas (la mochila quitará pingüinos en OnRespawned)
     public event Action OnDied;
     public event Action OnRespawned;
+    // Aviso al tocar suelo después de caer, con la altura caída (unidades). Lo usa la cámara para temblar.
+    public event Action<float> OnLanded;
 
     public bool IsDead => isDead;
     public Checkpoint CurrentCheckpoint => currentCheckpoint;
+    public DeathCause LastDeathCause { get; private set; }
+
+    private PlayerAnimator playerAnimator;
 
     private PlayerController player;
     private Rigidbody2D rb;
@@ -47,6 +57,7 @@ public class PlayerRespawn : MonoBehaviour
         heat = GetComponent<HeatStamina>();
         stamina = GetComponent<PhysicalStamina>();
         spriteRenderer = GetComponentInChildren<SpriteRenderer>();
+        playerAnimator = GetComponent<PlayerAnimator>();
 
         startPosition = transform.position;
         fallStartY = transform.position.y;
@@ -73,7 +84,8 @@ public class PlayerRespawn : MonoBehaviour
         if (isDead) return;
 
         PlayerState state = player.CurrentState;
-        bool supported = state == PlayerState.Idle || state == PlayerState.Walk || state == PlayerState.WallSlide;
+        bool supported = state == PlayerState.Idle || state == PlayerState.Walk || state == PlayerState.WallSlide
+                         || state == PlayerState.LedgeClimb || state == PlayerState.LedgeHang;   // colgarse de un borde también frena la caída
 
         if (supported)
             fallStartY = transform.position.y;
@@ -86,13 +98,15 @@ public class PlayerRespawn : MonoBehaviour
     {
         bool landed = (next == PlayerState.Idle || next == PlayerState.Walk)
                    && (previous == PlayerState.Fall || previous == PlayerState.WallJump);
-        if (!landed || fatalFallHeight <= 0f) return;
+        if (!landed) return;
 
         float fallen = fallStartY - transform.position.y;
-        if (fallen > fatalFallHeight)
+        OnLanded?.Invoke(fallen);
+
+        if (fatalFallHeight > 0f && fallen > fatalFallHeight)
         {
             Debug.Log($"Muerte por caída: {fallen:0.0} unidades (máximo {fatalFallHeight:0.0}).", this);
-            Die();
+            Die(DeathCause.Fall);
         }
     }
 
@@ -113,19 +127,25 @@ public class PlayerRespawn : MonoBehaviour
         currentCheckpoint.SetActiveVisual(true);
     }
 
-    public void Die()
+    public void Die() => Die(DeathCause.Other);
+
+    public void Die(DeathCause cause)
     {
         if (isDead) return;
-        StartCoroutine(DieAndRespawn());
+        StartCoroutine(DieAndRespawn(cause));
     }
 
-    private IEnumerator DieAndRespawn()
+    private IEnumerator DieAndRespawn(DeathCause cause)
     {
         isDead = true;
-        SetPlayerActive(false);
+        LastDeathCause = cause;
+
+        // Muerte por caída con animación: el pingüino se queda a la vista para verla
+        bool animated = cause == DeathCause.Fall && playerAnimator != null && playerAnimator.HasFallDeathAnimation;
+        SetPlayerActive(false, keepVisible: animated);
         OnDied?.Invoke();
 
-        yield return new WaitForSeconds(respawnDelay);
+        yield return new WaitForSeconds(animated ? playerAnimator.FallDeathDuration + fallDeathExtraDelay : respawnDelay);
 
         Vector2 spawn = currentCheckpoint != null ? currentCheckpoint.SpawnPosition : startPosition;
         transform.position = spawn;
@@ -146,12 +166,12 @@ public class PlayerRespawn : MonoBehaviour
     }
 
     // Congela y oculta al jugador mientras está muerto
-    private void SetPlayerActive(bool active)
+    private void SetPlayerActive(bool active, bool keepVisible = false)
     {
         player.enabled = active;
         if (heat != null) heat.enabled = active;
         if (stamina != null) stamina.enabled = active;
-        if (spriteRenderer != null) spriteRenderer.enabled = active;
+        if (spriteRenderer != null) spriteRenderer.enabled = active || keepVisible;
 
         rb.linearVelocity = Vector2.zero;
         rb.simulated = active;

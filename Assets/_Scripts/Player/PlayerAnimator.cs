@@ -18,8 +18,14 @@ public class PlayerAnimator : MonoBehaviour
     [Min(0.1f)] public float walkFps = 10f;
 
     [Header("Quieto")]
-    [Tooltip("Sprite cuando está quieto. Si se deja vacío, se usa el primer fotograma de caminar.")]
+    [Tooltip("Sprite cuando está quieto y no hay dibujos de respirar. Si se deja vacío, se usa el primer fotograma de caminar.")]
     public Sprite idleSprite;
+    [Tooltip("Dibujos de respirar (quieto): Respirar_1..4. Se reproducen en bucle siguiendo Idle Sequence.")]
+    public Sprite[] idleFrames;
+    [Tooltip("Orden de los dibujos de respirar (empezando en 1). Ida y vuelta para no tener que dibujar más fotogramas.")]
+    public int[] idleSequence = { 1, 1, 2, 2, 3, 3, 4, 4, 4, 4, 3, 3, 2, 2, 1, 1 };
+    [Tooltip("Pasos de Idle Sequence por segundo. Con 8, cada respiración (16 pasos) dura 2 segundos.")]
+    [Min(0.1f)] public float idleFps = 8f;
 
     [Header("Dormirse (quieto mucho rato)")]
     [Tooltip("Segundos quieto en el suelo antes de empezar a dormirse.")]
@@ -75,8 +81,34 @@ public class PlayerAnimator : MonoBehaviour
     [Tooltip("Marcar si estos dibujos miran hacia la IZQUIERDA (al revés que los demás).")]
     public bool wallJumpDrawnFacingLeft = true;
 
+    [Header("Borde (agarrarse y subir)")]
+    [Tooltip("Sprite colgado del borde. Si se deja vacío, se usa el último de agarrarse a la pared. Dibujado con el borde a la DERECHA.")]
+    public Sprite ledgeHangSprite;
+    [Tooltip("Fotogramas de pasar por encima del borde. Se reproducen una vez. Si se deja vacío, se usa el de aterrizar. Miran a la DERECHA.")]
+    public Sprite[] ledgeClimbFrames;
+    [Tooltip("Fotogramas por segundo de pasar por encima del borde.")]
+    [Min(0.1f)] public float ledgeClimbFps = 12f;
+    [Tooltip("Agarrarse al borde (dibujos 1–6 de \"agarre borde\"): resbala, pierde el equilibrio, se gira y se agarra. Se reproducen una vez al colgarse. Dibujados con la pared a la IZQUIERDA.")]
+    public Sprite[] ledgeGrabFrames;
+    [Tooltip("Fotogramas por segundo de agarrarse al borde. Con 20, los 6 dibujos duran 0,3 s (lo que tarda en descolgarse: Ledge Drop Time + Ledge Hang Time del PlayerController).")]
+    [Min(0.1f)] public float ledgeGrabFps = 20f;
+    [Tooltip("Desde qué dibujo de Ledge Grab Frames empieza (desde 1) si se agarra saltando, no caminando: los primeros son resbalar en el suelo.")]
+    [Min(1)] public int ledgeGrabFromAirFirstFrame = 5;
+    [Tooltip("Colgado del borde: solo el dibujo 8, quieto (con más de uno se repetirían en bucle). Dibujado con la pared a la IZQUIERDA.")]
+    public Sprite[] ledgeHangFrames;
+    [Tooltip("Subir desde colgado: los de agarrarse al revés (8, 7, 6, 5, 4), repartidos en lo que dura la subida (Ledge Climb Up Time + Ledge Climb Over Time del PlayerController). Pared a la IZQUIERDA. Si se deja vacío, se usan Ledge Hang Sprite / Ledge Climb Frames.")]
+    public Sprite[] ledgeClimbUpFrames;
+    [Tooltip("Fotogramas por segundo colgado.")]
+    [Min(0.1f)] public float ledgeHangFps = 3f;
+
     // El menú "Degelo → Montar sprites del pingüino" ya iguala el tamaño de todas las animaciones
     // midiendo los dibujos; estos valores son solo para retoques finos (el menú los vuelve a poner a 1).
+    [Header("Muerte por caída")]
+    [Tooltip("Fotogramas de morir al caer desde demasiado alto (susto, revienta, esqueleto). Se reproducen una vez y se queda el último hasta reaparecer. Miran a la DERECHA.")]
+    public Sprite[] fallDeathFrames;
+    [Tooltip("Fotogramas por segundo de la muerte por caída. El jugador reaparece al llegar al último fotograma (más Fall Death Extra Delay de PlayerRespawn).")]
+    [Min(0.1f)] public float fallDeathFps = 12f;
+
     [Header("Retoque de tamaño de cada animación (1 = sin cambios)")]
     [Tooltip("Tamaño de los dibujos del salto normal (subir, lo alto, caer, aterrizar).")]
     [Min(0.1f)] public float jumpScale = 1f;
@@ -105,13 +137,24 @@ public class PlayerAnimator : MonoBehaviour
     private float landTimer;
     private bool wallSlideLooping;     // true cuando en la pared ya acabó de agarrarse y se está deslizando
     private float idleTimer;           // segundos seguidos quieto en el suelo
+    private float idleAnimTimer;       // reloj de la animación de respirar (empieza en 0 al quedarse quieto)
+    private float ledgeAnimTimer;      // reloj de agarrarse/colgarse del borde
+    private bool ledgeFromGround;      // se colgó caminando hasta el borde (true) o saltando (false)
     private bool sleepLooping;         // true cuando ya acabó de dormirse y está durmiendo en bucle
     private float wakeTimer = -1f;     // tiempo desde que empezó a despertarse (-1 = no se está despertando)
+    private PlayerRespawn respawn;
+    private float deathTimer = -1f;    // tiempo desde la muerte por caída (-1 = no está muriendo)
+
+    // PlayerRespawn lo consulta para dejar el dibujo a la vista al morir por caída
+    public bool HasFallDeathAnimation => HasFrames(fallDeathFrames);
+    // Segundos hasta que aparece el último fotograma de la muerte por caída (ahí reaparece el jugador)
+    public float FallDeathDuration => HasFallDeathAnimation ? (fallDeathFrames.Length - 1) / fallDeathFps : 0f;
 
     private void Awake()
     {
         controller = GetComponent<PlayerController>();
         body = GetComponent<Rigidbody2D>();
+        respawn = GetComponent<PlayerRespawn>();
         if (spriteRenderer == null)
             spriteRenderer = GetComponentInChildren<SpriteRenderer>();
 
@@ -137,6 +180,11 @@ public class PlayerAnimator : MonoBehaviour
     {
         controller.OnStateChanged += HandleStateChanged;
         controller.OnWakeRequested += HandleWakeRequested;
+        if (respawn != null)
+        {
+            respawn.OnDied += HandleDied;
+            respawn.OnRespawned += HandleRespawned;
+        }
     }
 
     private void OnDisable()
@@ -144,6 +192,41 @@ public class PlayerAnimator : MonoBehaviour
         controller.OnStateChanged -= HandleStateChanged;
         controller.OnWakeRequested -= HandleWakeRequested;
         controller.IsAsleep = false;
+        if (respawn != null)
+        {
+            respawn.OnDied -= HandleDied;
+            respawn.OnRespawned -= HandleRespawned;
+        }
+    }
+
+    private void HandleDied()
+    {
+        if (respawn.LastDeathCause == DeathCause.Fall && HasFallDeathAnimation)
+            deathTimer = 0f;
+    }
+
+    // Al reaparecer vuelve todo a empezar (quieto, despierto)
+    private void HandleRespawned()
+    {
+        deathTimer = -1f;
+        wakeTimer = -1f;
+        idleTimer = 0f;
+        idleAnimTimer = 0f;
+        sleepLooping = false;
+        landTimer = 0f;
+        frameTimer = 0f;
+        frameIndex = 0;
+    }
+
+    // Muerte por caída: una vez y se queda en el último (el esqueleto).
+    // Mantiene hacia dónde miraba; los dibujos miran a la derecha.
+    private void UpdateFallDeath(float dt)
+    {
+        deathTimer += dt;
+        int index = Mathf.Min((int)(deathTimer * fallDeathFps), fallDeathFrames.Length - 1);
+        spriteRenderer.sprite = fallDeathFrames[index];
+        spriteRenderer.flipX = controller.FacingDirection < 0;
+        if (canScaleVisual) spriteRenderer.transform.localScale = baseVisualScale;
     }
 
     // El jugador ha pulsado algo estando dormido: animación de despertar y, mientras dura
@@ -181,6 +264,13 @@ public class PlayerAnimator : MonoBehaviour
         sleepLooping = false;
         idleTimer = 0f;   // cualquier cambio de estado (caminar, saltar...) lo despierta
 
+        if (current == PlayerState.LedgeClimb) ledgeAnimTimer = 0f;
+        if (current == PlayerState.LedgeHang)
+        {
+            ledgeAnimTimer = 0f;
+            ledgeFromGround = IsOnGround(previous);   // caminando hasta el borde (si no, saltando)
+        }
+
         if (IsAirborne(current))
         {
             jumpStartedGoingUp = VerticalSpeed() > 0.1f || current == PlayerState.WallJump;
@@ -198,7 +288,20 @@ public class PlayerAnimator : MonoBehaviour
     {
         if (spriteRenderer == null) return;
 
+        if (deathTimer >= 0f)
+        {
+            UpdateFallDeath(Time.deltaTime);
+            return;
+        }
+
         PlayerState state = controller.CurrentState;
+
+        if (state == PlayerState.LedgeClimb || state == PlayerState.LedgeHang)
+        {
+            UpdateLedgeSprite(Time.deltaTime);
+            return;
+        }
+
         bool onWall = state == PlayerState.WallSlide && (HasFrames(wallGrabFrames) || HasFrames(wallSlideFrames));
 
         // Time.deltaTime vale 0 con la mochila abierta, así que la animación también se pausa
@@ -252,7 +355,13 @@ public class PlayerAnimator : MonoBehaviour
                               && idleTimer >= secondsToFallAsleep
                               && (HasFrames(fallAsleepFrames) || HasFrames(sleepFrames));
 
-        // Resto de estados (quieto, o pared sin dibujos): sprite fijo
+        // Quieto y todavía despierto: respirar en bucle
+        if (state == PlayerState.Idle) idleAnimTimer += dt;
+        else idleAnimTimer = 0f;
+        if (sprite == null && state == PlayerState.Idle)
+            sprite = BreatheSprite();
+
+        // Resto de estados (pared sin dibujos...): sprite fijo
         if (sprite == null)
             sprite = idleSprite != null ? idleSprite : (HasFrames(walkFrames) ? walkFrames[0] : null);
 
@@ -291,6 +400,83 @@ public class PlayerAnimator : MonoBehaviour
         return controller.FacingDirection;
     }
 
+    // Borde: colgado (como en la pared) mientras sube el cuerpo, y después pasa por encima.
+    // Los dibujos tienen el borde a la derecha: se voltean si está a la izquierda.
+    private void UpdateLedgeSprite(float dt)
+    {
+        Sprite sprite;
+        bool hanging = controller.LedgeHanging;
+
+        // Subir desde colgado con dibujos propios (los de agarrarse al revés): repartidos en toda la subida
+        if (controller.CurrentState == PlayerState.LedgeClimb && HasFrames(ledgeClimbUpFrames))
+        {
+            ledgeAnimTimer += dt;
+            float duration = Mathf.Max(0.01f, controller.ledgeClimbUpTime + controller.ledgeClimbOverTime);
+            int index = Mathf.Min((int)(ledgeAnimTimer / duration * ledgeClimbUpFrames.Length), ledgeClimbUpFrames.Length - 1);
+            if (ledgeClimbUpFrames[index] != null) spriteRenderer.sprite = ledgeClimbUpFrames[index];
+            if (canScaleVisual) spriteRenderer.transform.localScale = baseVisualScale;
+            spriteRenderer.flipX = controller.LedgeDirection > 0;
+            controller.IsAsleep = false;
+            return;
+        }
+
+        // Dibujos propios de agarrarse/colgarse (pared a la izquierda en el dibujo)
+        if (hanging && (HasFrames(ledgeGrabFrames) || HasFrames(ledgeHangFrames)))
+        {
+            ledgeAnimTimer += dt;
+            sprite = null;
+            if (HasFrames(ledgeGrabFrames))
+            {
+                int first = ledgeFromGround ? 0 : Mathf.Clamp(ledgeGrabFromAirFirstFrame - 1, 0, ledgeGrabFrames.Length - 1);
+                int index = first + (int)(ledgeAnimTimer * ledgeGrabFps);
+                if (index < ledgeGrabFrames.Length) sprite = ledgeGrabFrames[index];
+                else if (!HasFrames(ledgeHangFrames)) sprite = ledgeGrabFrames[ledgeGrabFrames.Length - 1];
+            }
+            if (sprite == null)
+            {
+                float grabTime = HasFrames(ledgeGrabFrames)
+                    ? (ledgeGrabFrames.Length - (ledgeFromGround ? 0 : Mathf.Clamp(ledgeGrabFromAirFirstFrame - 1, 0, ledgeGrabFrames.Length - 1))) / ledgeGrabFps
+                    : 0f;
+                int h = (int)(Mathf.Max(0f, ledgeAnimTimer - grabTime) * ledgeHangFps) % ledgeHangFrames.Length;
+                sprite = ledgeHangFrames[h];
+            }
+            if (sprite != null) spriteRenderer.sprite = sprite;
+            if (canScaleVisual) spriteRenderer.transform.localScale = baseVisualScale;
+            spriteRenderer.flipX = controller.LedgeDirection > 0;
+            controller.IsAsleep = false;
+            return;
+        }
+
+        if (hanging)
+        {
+            sprite = ledgeHangSprite != null ? ledgeHangSprite
+                   : HasFrames(wallGrabFrames) ? wallGrabFrames[wallGrabFrames.Length - 1] : null;
+            frameTimer = 0f;
+        }
+        else if (HasFrames(ledgeClimbFrames))
+        {
+            frameTimer += dt;
+            sprite = ledgeClimbFrames[Mathf.Min((int)(frameTimer * ledgeClimbFps), ledgeClimbFrames.Length - 1)];
+        }
+        else
+        {
+            sprite = landSprite;
+        }
+
+        if (sprite == null)
+            sprite = idleSprite != null ? idleSprite : (HasFrames(walkFrames) ? walkFrames[0] : null);
+        if (sprite != null) spriteRenderer.sprite = sprite;
+
+        if (canScaleVisual)
+        {
+            float scale = hanging ? wallGrabScale : (IsJumpSprite(sprite) ? jumpScale : 1f);
+            spriteRenderer.transform.localScale = baseVisualScale * scale;
+        }
+
+        spriteRenderer.flipX = controller.LedgeDirection < 0;
+        controller.IsAsleep = false;
+    }
+
     // Sprite en la pared: primero clavar el piolet (una vez) y después deslizarse en bucle.
     // Sin dibujos de deslizar, se queda el último de agarrarse.
     private Sprite WallSprite(float dt)
@@ -313,6 +499,17 @@ public class PlayerAnimator : MonoBehaviour
         }
 
         return Loop(wallSlideFrames, wallSlideFps, dt);
+    }
+
+    // Respirar: idleSequence en bucle (números desde 1). Null si no hay dibujos (se usa idleSprite).
+    private Sprite BreatheSprite()
+    {
+        if (!HasFrames(idleFrames)) return null;
+        if (idleSequence == null || idleSequence.Length == 0)
+            return idleFrames[(int)(idleAnimTimer * idleFps) % idleFrames.Length];
+        int step = (int)(idleAnimTimer * idleFps) % idleSequence.Length;
+        int index = Mathf.Clamp(idleSequence[step] - 1, 0, idleFrames.Length - 1);
+        return idleFrames[index] != null ? idleFrames[index] : null;
     }
 
     // Quieto: al pasar secondsToFallAsleep, se duerme (una vez) y después duerme en bucle.

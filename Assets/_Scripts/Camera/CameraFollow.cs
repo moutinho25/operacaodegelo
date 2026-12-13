@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Serialization;
 
 // Cámara que sigue al jugador mostrando más espacio por debajo que por encima,
 // para anticipar la caída (sección 4: aprox. 70 % abajo y 30 % arriba).
@@ -25,6 +26,24 @@ public class CameraFollow : MonoBehaviour
     [Min(0f)] public float smoothTimeX = 0.15f;
     [Tooltip("Suavizado vertical (segundos). Valores bajos para no perder al jugador al caer rápido.")]
     [Min(0f)] public float smoothTimeY = 0.1f;
+
+    [Header("Límites laterales")]
+    [Tooltip("Si está marcado, la cámara no pasa de los bordes izquierdo y derecho del nivel.")]
+    public bool limitX = true;
+    [Tooltip("Cuánto se ve más allá del borde IZQUIERDO del nivel (unidades). 0 = el borde justo en el filo de la pantalla; negativo = la cámara se para antes (se ve menos). Se puede ajustar en Play.")]
+    [Range(-5f, 5f)] public float visibleMarginLeft = 0f;
+    [Tooltip("Cuánto se ve más allá del borde DERECHO del nivel (unidades). 0 = el borde justo en el filo de la pantalla; negativo = la cámara se para antes (se ve menos). Se puede ajustar en Play.")]
+    [FormerlySerializedAs("visibleMargin")]
+    [Range(-5f, 5f)] public float visibleMarginRight = 0.5f;
+    [Tooltip("Si está marcado, los bordes se calculan solos al empezar con los dibujos que hay dentro de Level Root Name (Min X / Max X se rellenan y se ven en Play). " +
+             "Desmarcado: se usan Min X y Max X tal cual.")]
+    public bool autoLimitsFromLevel = true;
+    [Tooltip("Objeto que contiene las piezas del nivel (sus SpriteRenderer marcan los bordes).")]
+    public string levelRootName = "Arte Escenario 3";
+    [Tooltip("Borde izquierdo del nivel (coordenada X del mundo).")]
+    public float minX = -12f;
+    [Tooltip("Borde derecho del nivel (coordenada X del mundo).")]
+    public float maxX = 12f;
 
     [Header("Mirar abajo (tecla S)")]
     [Tooltip("Cuántas unidades baja la cámara como máximo. Nunca baja tanto como para que el jugador salga de la pantalla.")]
@@ -53,9 +72,29 @@ public class CameraFollow : MonoBehaviour
     [Tooltip("Segundos agarrado a la pared antes de que la cámara empiece a bajar (evita que dé saltos al agarrarse un momento).")]
     [Min(0f)] public float wallLookDelay = 0.15f;
 
+    [Header("Temblor al caer")]
+    [Tooltip("Altura de caída (unidades) a partir de la cual la cámara tiembla al aterrizar. 0 = siempre.")]
+    [Min(0f)] public float shakeMinFall = 4f;
+    [Tooltip("Fuerza del temblor (unidades) con la caída mínima.")]
+    [Min(0f)] public float shakeMinStrength = 0.04f;
+    [Tooltip("Fuerza del temblor (unidades) con una caída casi mortal (la altura mortal está en PlayerRespawn).")]
+    [Min(0f)] public float shakeMaxStrength = 0.18f;
+    [Tooltip("Fuerza del temblor al morir por caída.")]
+    [Min(0f)] public float shakeDeathStrength = 0.35f;
+    [Tooltip("Segundos que dura el temblor (se va apagando).")]
+    [Min(0.01f)] public float shakeDuration = 0.35f;
+    [Tooltip("Rapidez de las sacudidas (más alto = más nervioso).")]
+    [Min(1f)] public float shakeFrequency = 25f;
+
     private Camera cam;
     private float velocityX;
     private float velocityY;
+    private Vector3 basePosition;   // posición de seguimiento, sin el temblor
+    private PlayerRespawn respawn;
+    private float shakeTimer;
+    private float shakeStrength;
+    private float shakeLength;      // duración del temblor actual (el del Inspector no se toca)
+    private float shakeSeed;
 
     private InputAction lookDownAction;
     private PlayerController player;
@@ -87,7 +126,15 @@ public class CameraFollow : MonoBehaviour
         if (player != null) player.MovementLocked = false;
     }
 
-    private void OnDestroy() => lookDownAction.Dispose();
+    private void OnDestroy()
+    {
+        lookDownAction.Dispose();
+        if (respawn != null)
+        {
+            respawn.OnLanded -= HandleLanded;
+            respawn.OnDied -= HandleDied;
+        }
+    }
 
     private void Start()
     {
@@ -95,10 +142,109 @@ public class CameraFollow : MonoBehaviour
         {
             player = target.GetComponent<PlayerController>();
             targetCollider = target.GetComponent<Collider2D>();
+            respawn = target.GetComponent<PlayerRespawn>();
+            if (respawn != null)
+            {
+                respawn.OnLanded += HandleLanded;
+                respawn.OnDied += HandleDied;
+            }
         }
+
+        if (limitX && autoLimitsFromLevel) FindLevelLimits();
 
         // Empezar ya colocada sobre el jugador, sin deslizarse al principio
         SnapToTarget();
+    }
+
+    // ---------- Límites laterales ----------
+
+    // Bordes izquierdo y derecho = unión de los dibujos del nivel
+    private void FindLevelLimits()
+    {
+        GameObject root = GameObject.Find(levelRootName);
+        if (root == null)
+        {
+            Debug.LogWarning($"CameraFollow: no se encuentra \"{levelRootName}\" para calcular los límites; se usan Min X / Max X del Inspector.", this);
+            return;
+        }
+
+        bool any = false;
+        float min = 0f, max = 0f;
+        foreach (SpriteRenderer sr in root.GetComponentsInChildren<SpriteRenderer>())
+        {
+            if (!sr.enabled || sr.sprite == null) continue;
+            Bounds b = sr.bounds;
+            if (!any) { min = b.min.x; max = b.max.x; any = true; }
+            else { min = Mathf.Min(min, b.min.x); max = Mathf.Max(max, b.max.x); }
+        }
+        if (any) { minX = min; maxX = max; }
+    }
+
+    // X de la cámara dentro de los límites, según lo que se ve a cada lado (depende del zoom y de la pantalla)
+    private float ClampX(float x)
+    {
+        if (!limitX) return x;
+        float halfWidth = cam.orthographicSize * cam.aspect;
+        float left = minX - visibleMarginLeft + halfWidth;
+        float right = maxX + visibleMarginRight - halfWidth;
+        if (left > right) return (minX + maxX) * 0.5f;   // nivel más estrecho que la pantalla: centrado
+        return Mathf.Clamp(x, left, right);
+    }
+
+    // Con la cámara seleccionada, la vista Scene muestra los bordes (rojo) y hasta dónde se ve (amarillo)
+    private void OnDrawGizmosSelected()
+    {
+        if (!limitX) return;
+        float y = transform.position.y;
+        Gizmos.color = Color.red;
+        Gizmos.DrawLine(new Vector3(minX, y - 50f, 0f), new Vector3(minX, y + 50f, 0f));
+        Gizmos.DrawLine(new Vector3(maxX, y - 50f, 0f), new Vector3(maxX, y + 50f, 0f));
+        Gizmos.color = Color.yellow;
+        Gizmos.DrawLine(new Vector3(minX - visibleMarginLeft, y - 50f, 0f), new Vector3(minX - visibleMarginLeft, y + 50f, 0f));
+        Gizmos.DrawLine(new Vector3(maxX + visibleMarginRight, y - 50f, 0f), new Vector3(maxX + visibleMarginRight, y + 50f, 0f));
+    }
+
+    // ---------- Temblor ----------
+
+    // Hace temblar la cámara (se puede llamar desde otros sistemas: golpes, explosiones...)
+    public void Shake(float strength, float duration)
+    {
+        if (strength <= 0f) return;
+        // Si ya está temblando más fuerte, no se reduce
+        float current = shakeTimer > 0f ? shakeStrength * (shakeTimer / shakeLength) : 0f;
+        if (strength < current) return;
+        shakeStrength = strength;
+        shakeLength = Mathf.Max(0.01f, duration);
+        shakeTimer = shakeLength;
+        shakeSeed = Random.value * 100f;
+    }
+
+    // Aterrizaje: cuanto más alta la caída, más fuerte (las mortales tiemblan en HandleDied)
+    private void HandleLanded(float fallen)
+    {
+        if (fallen < shakeMinFall) return;
+        float fatal = respawn.fatalFallHeight > shakeMinFall ? respawn.fatalFallHeight : shakeMinFall + 10f;
+        float t = Mathf.Clamp01((fallen - shakeMinFall) / (fatal - shakeMinFall));
+        Shake(Mathf.Lerp(shakeMinStrength, shakeMaxStrength, t), shakeDuration);
+    }
+
+    private void HandleDied()
+    {
+        if (respawn.LastDeathCause == DeathCause.Fall)
+            Shake(shakeDeathStrength, shakeDuration * 1.5f);
+    }
+
+    // Desplazamiento del temblor en este frame (ruido suave que se va apagando)
+    private Vector3 ShakeOffset(float dt)
+    {
+        if (shakeTimer <= 0f) return Vector3.zero;
+        shakeTimer -= dt;
+        float fade = Mathf.Clamp01(shakeTimer / shakeLength);
+        fade *= fade;   // se apaga rápido al final
+        float time = Time.time * shakeFrequency;
+        float x = (Mathf.PerlinNoise(shakeSeed, time) - 0.5f) * 2f;
+        float y = (Mathf.PerlinNoise(shakeSeed + 37.1f, time) - 0.5f) * 2f;
+        return new Vector3(x, y, 0f) * shakeStrength * fade;
     }
 
     // Coloca la cámara de golpe sobre el objetivo (al empezar y al reaparecer)
@@ -110,9 +256,12 @@ public class CameraFollow : MonoBehaviour
         wallTime = 0f;
         lookProgress = 0f;
         cam.orthographicSize = cameraSize;
-        transform.position = GetTargetPosition();
+        basePosition = transform.position;   // para que GetTargetPosition use la posición actual
+        basePosition = GetTargetPosition();
+        transform.position = basePosition;
         velocityX = 0f;
         velocityY = 0f;
+        shakeTimer = 0f;
     }
 
     // LateUpdate: después de que el jugador se haya movido en este frame
@@ -123,11 +272,13 @@ public class CameraFollow : MonoBehaviour
         UpdateLookDown();
         cam.orthographicSize = cameraSize + lookDownExtraZoom * lookProgress;
 
+        // El seguimiento se calcula sin el temblor, y el temblor se suma al final
         Vector3 desired = GetTargetPosition();
-        Vector3 pos = transform.position;
+        Vector3 pos = basePosition;
         pos.x = Mathf.SmoothDamp(pos.x, desired.x, ref velocityX, smoothTimeX);
         pos.y = Mathf.SmoothDamp(pos.y, desired.y, ref velocityY, smoothTimeY);
-        transform.position = pos;
+        basePosition = pos;
+        transform.position = pos + ShakeOffset(Time.deltaTime);
     }
 
     // Baja la cámara poco a poco mientras se mantiene la tecla; al soltarla vuelve
@@ -196,7 +347,7 @@ public class CameraFollow : MonoBehaviour
         float spaceAbove = 2f * size * (1f - viewBelowFraction) - headAbove - topMargin;
         float lookOffset = Mathf.Min(lookDownDistance, Mathf.Max(0f, spaceAbove)) * lookProgress;
 
-        float x = followX ? target.position.x : transform.position.x;
-        return new Vector3(x, target.position.y + offsetY - lookOffset, transform.position.z);
+        float x = ClampX(followX ? target.position.x : basePosition.x);
+        return new Vector3(x, target.position.y + offsetY - lookOffset, basePosition.z);
     }
 }

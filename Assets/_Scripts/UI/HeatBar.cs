@@ -2,15 +2,19 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-// Barra de estamina de calor (greybox): rectángulo de relleno sobre un fondo.
-// Solo lee los datos de HeatStamina. Cuando queda poco calor, cambia de color y parpadea.
+// Barra de estamina de calor. Solo lee los datos de HeatStamina. Cuando queda poco calor, cambia de color y parpadea.
+// Dos formas de uso:
+//  - Greybox: relleno rectangular cuyo ancho se ajusta.
+//  - Arte (HUD): relleno con Image Type = Filled; se anima con FillAnimation (suave, rastro, brillo de llama).
 public class HeatBar : MonoBehaviour
 {
     [Header("Referencias")]
     [Tooltip("Estamina de calor del jugador.")]
     public HeatStamina heat;
-    [Tooltip("Imagen de relleno (hija del fondo). El script ajusta su ancho.")]
+    [Tooltip("Imagen de relleno (hija de esta barra). Si su Image Type es Filled, se usa fillAmount y la animación; si no, se ajusta su ancho.")]
     public Image fillImage;
+    [Tooltip("Animación del relleno (solo con Image Type = Filled).")]
+    public FillAnimation fillAnimation = new FillAnimation { flicker = true };
     [Tooltip("Texto de la barra (opcional).")]
     public TMP_Text label;
 
@@ -32,6 +36,7 @@ public class HeatBar : MonoBehaviour
 
     private RectTransform fillRect;
     private int shownPercent = -1;
+    private bool filledMode;
 
     private void Awake()
     {
@@ -42,7 +47,8 @@ public class HeatBar : MonoBehaviour
             fillImage = null;
         }
 
-        if (fillImage != null)
+        filledMode = fillImage != null && fillImage.type == Image.Type.Filled;
+        if (fillImage != null && !filledMode)
         {
             // El relleno se ancla a la izquierda del fondo y su ancho se controla con anchorMax.x
             fillRect = fillImage.rectTransform;
@@ -55,11 +61,20 @@ public class HeatBar : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (heat == null || fillRect == null) return;
+        if (heat == null || fillImage == null) return;
 
         float t = Mathf.Clamp01(heat.Normalized);
-        fillRect.anchorMax = new Vector2(t, 1f);
-        fillImage.color = t <= lowThreshold ? GetBlinkColor() : normalColor;
+        Color color = t <= lowThreshold ? GetBlinkColor() : normalColor;
+
+        if (filledMode)
+        {
+            fillAnimation.Apply(fillImage, t, color);
+        }
+        else
+        {
+            fillRect.anchorMax = new Vector2(t, 1f);
+            fillImage.color = color;
+        }
         UpdateLabel(t);
     }
 

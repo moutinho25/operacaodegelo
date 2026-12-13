@@ -42,6 +42,12 @@ public class PenguinInspectionUI : MonoBehaviour
     public Button observeButton;
     public Button purgeButton;
 
+    [Header("Mostrar solo con un pingüino seleccionado")]
+    [Tooltip("El recuadro de inspección (texto y botones) solo se ve con un pingüino seleccionado (o para enseñar el resultado de una purga).")]
+    public bool hideWhenNothingSelected = true;
+    [Tooltip("Objeto que se esconde. Vacío = el padre del texto de información (Inspecao).")]
+    public RectTransform hideRoot;
+
     [Header("Textos (pt-PT)")]
     public string noSelectionText = "Seleciona um pinguim para o inspecionar.";
     public string observeHintText = "Carrega em \"Observar detalhes\" para o examinar.";
@@ -92,6 +98,8 @@ public class PenguinInspectionUI : MonoBehaviour
         if (observeButton != null) observeButton.interactable = hasPenguin;
         if (purgeButton != null) purgeButton.interactable = hasPenguin;
 
+        bool visible = hasPenguin || pendingMessage != null;
+
         if (hasPenguin)
         {
             SetText(observeHintText);
@@ -101,6 +109,22 @@ public class PenguinInspectionUI : MonoBehaviour
             SetText(pendingMessage ?? noSelectionText);
             pendingMessage = null;
         }
+
+        SetVisible(!hideWhenNothingSelected || visible);
+    }
+
+    // Se esconde con un CanvasGroup (no desactivando el objeto: este script podría estar en él y dejaría de escuchar)
+    private void SetVisible(bool visible)
+    {
+        Transform root = hideRoot != null ? hideRoot : (infoLabel != null ? infoLabel.transform.parent : null);
+        if (root == null) return;
+        if (backpackUI != null && backpackUI.panel != null && root == backpackUI.panel.transform) return;   // nunca esconder la mochila entera
+
+        CanvasGroup group = root.GetComponent<CanvasGroup>();
+        if (group == null) group = root.gameObject.AddComponent<CanvasGroup>();
+        group.alpha = visible ? 1f : 0f;
+        group.interactable = visible;
+        group.blocksRaycasts = visible;
     }
 
     // "Observar detalhes": una línea por rasgo

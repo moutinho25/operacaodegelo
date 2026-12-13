@@ -63,6 +63,24 @@ public static class PlayerSpriteSetup
     const int SleepFrameCount = 14;
     // Despertar_1..2: mismo dibujante y escala que los de dormir (mismo PPU), pivote también en los pies
     const int WakeUpFrameCount = 2;
+    // Respirar_1..4 (13/12): recortes (700, 170, 1580×1550) de los originales 2880×1800 de "SPRITE RESPIRACION"
+    const int BreatheFrameCount = 4;
+    // AgarreBorde_1..8 (13/12): recortes (940, 430, 1100×1350) de los originales 2880×1800 de "agarre borde".
+    // Pared a la IZQUIERDA del dibujo. 1–7 = agarrarse (una vez), 8 = colgado (quieto: no hay animación de colgado),
+    // 8,7,6,5,4 = subir (lo pidió así el usuario el 13/12).
+    const int LedgeFrameCount = 8;
+    const int LedgeGrabFrameCount = 7;
+    static readonly int[] LedgeClimbUpFrameNumbers = { 8, 7, 6, 5, 4 };
+    const int LedgeStandingFrames = 4;           // 1–4 todavía de pie en el borde (pivote en los pies)
+    const float LedgeGripXPixels = 250f;         // punta de la aleta que agarra el canto (en AgarreBorde_7)
+    const float LedgeGripYPixels = 540f;
+    // ---------- Muerte por caída (MuerteCaida_1..23) ----------
+    // Lienzo recortado de 1420x1200 (el mismo recorte en todos: el dibujo no se mueve dentro).
+    // Tamaño: área visible de los fotogramas 1-6 (pingüino entero) frente a la de caminar.
+    // Pivote: los pies del fotograma 1, el mismo para todos (el charco de sangre puede quedar algo por debajo).
+    const int FallDeathFrameCount = 23;
+    const int FallDeathIntactFrames = 6;
+
     // Parte de abajo del dibujo (fracción de su alto) que se usa para encontrar el centro de los pies
     const float FeetBandFraction = 0.08f;
 
@@ -168,8 +186,21 @@ public static class PlayerSpriteSetup
             feetLocal = new Vector2(box.offset.x, box.offset.y - box.size.y * 0.5f);
         }
         float k = colliderHeight * Mathf.Abs(parentScale.y) * HeightFactor;
-        visual.localScale = new Vector3(k / Mathf.Abs(parentScale.x), k / Mathf.Abs(parentScale.y), 1f);
-        visual.localPosition = new Vector3(feetLocal.x, feetLocal.y - FeetSink / Mathf.Abs(parentScale.y), 0f);
+        Vector3 targetScale = new Vector3(k / Mathf.Abs(parentScale.x), k / Mathf.Abs(parentScale.y), 1f);
+        Vector3 targetPos = new Vector3(feetLocal.x, feetLocal.y - FeetSink / Mathf.Abs(parentScale.y), 0f);
+        // Si el usuario ha movido o escalado "Visual" a mano, se le pregunta antes de recolocarlo (13/12)
+        bool moved = (visual.localPosition - targetPos).magnitude > 0.01f || (visual.localScale - targetScale).magnitude > 0.01f;
+        if (!moved || EditorUtility.DisplayDialog("Sprites del pingüino",
+                $"El dibujo del pingüino (\"Visual\") no está en su sitio respecto a la hitbox:\n" +
+                $"ahora Position ({visual.localPosition.x:0.###}, {visual.localPosition.y:0.###}), Scale ({visual.localScale.x:0.###}, {visual.localScale.y:0.###});\n" +
+                $"le corresponde Position ({targetPos.x:0.###}, {targetPos.y:0.###}), Scale ({targetScale.x:0.###}, {targetScale.y:0.###}).\n\n" +
+                "¿Lo recoloco? (Si lo has movido a propósito, pulsa \"Dejarlo como está\": entonces los pies y las manos " +
+                "de las animaciones pueden no coincidir con la hitbox.)",
+                "Recolocarlo", "Dejarlo como está"))
+        {
+            visual.localScale = targetScale;
+            visual.localPosition = targetPos;
+        }
 
         // ---------- 3. Sprites de pared ----------
         // El pivote se pone de forma que el borde del dibujo que toca la pared
@@ -266,6 +297,113 @@ public static class PlayerSpriteSetup
             Debug.LogWarning($"No están los sprites de dormir ({Folder}/Dormirse_1.png): el pingüino no se dormirá.");
         }
 
+        // ---------- 5b. Respirar (quieto): Respirar_1..4 ----------
+        // Recortados todos con el mismo rectángulo del lienzo original, así que comparten pivote:
+        // los pies se quedan quietos y solo se mueve el cuerpo. Escala medida como los demás grupos.
+        Sprite[] breathe = null;
+        if (File.Exists($"{Folder}/Respirar_1.png"))
+        {
+            string[] breathePaths = new string[BreatheFrameCount];
+            for (int i = 0; i < BreatheFrameCount; i++) breathePaths[i] = $"{Folder}/Respirar_{i + 1}.png";
+            float breatheArea = AverageVisibleArea(breathePaths);
+            if (breatheArea <= 0f) return;
+            float breathePixelsPerUnit = WalkPixelsPerUnit * Mathf.Sqrt(breatheArea / walkArea);
+            Debug.Log($"Sprites del pingüino — píxeles por unidad de respirar: {breathePixelsPerUnit:0}");
+
+            float breatheFeetY = FindFeetY(breathePaths[0]);
+            if (breatheFeetY < 0f) return;
+            float walkFeetX = FindFeetCenterX(walkPaths[0]);
+            float breathePivotX = FindFeetCenterX(breathePaths[0]) + (WalkPivotXPixels - walkFeetX) * breathePixelsPerUnit / WalkPixelsPerUnit;
+
+            breathe = new Sprite[BreatheFrameCount];
+            for (int i = 0; i < BreatheFrameCount; i++)
+            {
+                breathe[i] = ImportSprite(breathePaths[i], breathePixelsPerUnit, breathePivotX, breatheFeetY);
+                if (breathe[i] == null) return;
+            }
+        }
+
+        // ---------- 5c. Agarrarse al borde: AgarreBorde_1..8 ----------
+        // 1–4: resbala en el borde (de pie) → pivote en los pies, como caminar.
+        // 5–8: se gira y se cuelga → pivote calculado para que la punta de la aleta (LedgeGripPixels)
+        // quede justo en el canto del borde cuando el PlayerController lo deja colgado.
+        Sprite[] ledgeGrab = null, ledgeHang = null, ledgeClimbUp = null;
+        if (File.Exists($"{Folder}/AgarreBorde_1.png"))
+        {
+            string[] standPaths = new string[LedgeStandingFrames];
+            for (int i = 0; i < LedgeStandingFrames; i++) standPaths[i] = $"{Folder}/AgarreBorde_{i + 1}.png";
+            float ledgeArea = AverageVisibleArea(standPaths);
+            if (ledgeArea <= 0f) return;
+            float ledgePixelsPerUnit = WalkPixelsPerUnit * Mathf.Sqrt(ledgeArea / walkArea);
+            Debug.Log($"Sprites del pingüino — píxeles por unidad de agarrarse al borde: {ledgePixelsPerUnit:0}");
+
+            float walkFeetX = FindFeetCenterX(walkPaths[0]);
+            float feetOffset = (WalkPivotXPixels - walkFeetX) * ledgePixelsPerUnit / WalkPixelsPerUnit;
+
+            // Punto de agarre respecto al origen de "Visual" (pies del collider), en unidades del mundo:
+            // la pared a la izquierda del dibujo, a medio collider (+ el hueco del controlador) del centro,
+            // y el borde a (alto del collider − ledgeHangHeadAbove) por encima de los pies (+ FeetSink).
+            float wallDistance = colliderHalfWidth + 0.02f;
+            float gripHeight = k - controller.ledgeHangHeadAbove + FeetSink;
+            float pxPerWorld = ledgePixelsPerUnit / k;
+            float hangPivotX = LedgeGripXPixels + wallDistance * pxPerWorld;
+            float hangPivotY = LedgeGripYPixels + gripHeight * pxPerWorld;   // desde arriba
+
+            Sprite[] all = new Sprite[LedgeFrameCount];
+            for (int i = 0; i < LedgeFrameCount; i++)
+            {
+                string path = $"{Folder}/AgarreBorde_{i + 1}.png";
+                if (!File.Exists(path))
+                {
+                    EditorUtility.DisplayDialog("Sprites del pingüino", $"No se encuentra {path}.", "OK");
+                    return;
+                }
+                if (i < LedgeStandingFrames)
+                {
+                    float feetY = FindFeetY(path);
+                    if (feetY < 0f) return;
+                    all[i] = ImportSprite(path, ledgePixelsPerUnit, FindFeetCenterX(path) + feetOffset, feetY);
+                }
+                else all[i] = ImportSprite(path, ledgePixelsPerUnit, hangPivotX, hangPivotY);
+                if (all[i] == null) return;
+            }
+            ledgeGrab = new Sprite[LedgeGrabFrameCount];
+            ledgeHang = new Sprite[LedgeFrameCount - LedgeGrabFrameCount];
+            System.Array.Copy(all, 0, ledgeGrab, 0, ledgeGrab.Length);
+            System.Array.Copy(all, LedgeGrabFrameCount, ledgeHang, 0, ledgeHang.Length);
+            ledgeClimbUp = new Sprite[LedgeClimbUpFrameNumbers.Length];
+            for (int i = 0; i < ledgeClimbUp.Length; i++) ledgeClimbUp[i] = all[LedgeClimbUpFrameNumbers[i] - 1];
+        }
+
+        // ---------- 6. Sprites de muerte por caída ----------
+        Sprite[] fallDeath = null;
+        if (File.Exists($"{Folder}/MuerteCaida_1.png"))
+        {
+            string[] intactPaths = new string[FallDeathIntactFrames];
+            for (int i = 0; i < FallDeathIntactFrames; i++) intactPaths[i] = $"{Folder}/MuerteCaida_{i + 1}.png";
+            float deathArea = AverageVisibleArea(intactPaths);
+            if (deathArea <= 0f) return;
+            float deathPixelsPerUnit = WalkPixelsPerUnit * Mathf.Sqrt(deathArea / walkArea);
+            Debug.Log($"Sprites del pingüino — píxeles por unidad de la muerte por caída: {deathPixelsPerUnit:0}");
+
+            string first = $"{Folder}/MuerteCaida_1.png";
+            float deathFeetY = FindFeetY(first);
+            if (deathFeetY < 0f) return;
+            float walkFeetCenterX = FindFeetCenterX(walkPaths[0]);
+            float deathPivotX = FindFeetCenterX(first) + (WalkPivotXPixels - walkFeetCenterX) * deathPixelsPerUnit / WalkPixelsPerUnit;
+
+            var list = new System.Collections.Generic.List<Sprite>();
+            for (int i = 1; i <= FallDeathFrameCount; i++)
+            {
+                string path = $"{Folder}/MuerteCaida_{i}.png";
+                if (!File.Exists(path)) break;
+                Sprite s = ImportSprite(path, deathPixelsPerUnit, deathPivotX, deathFeetY);
+                if (s == null) return;
+                list.Add(s);
+            }
+            fallDeath = list.ToArray();
+        }
+
         // Componente de animación
         PlayerAnimator animator = player.GetComponent<PlayerAnimator>();
         if (animator == null)
@@ -273,7 +411,11 @@ public static class PlayerSpriteSetup
 
         animator.spriteRenderer = visualRenderer;
         animator.walkFrames = walk;
-        animator.idleSprite = walk[0];   // quieto = primer fotograma de caminar
+        animator.idleSprite = walk[0];   // quieto sin dibujos de respirar = primer fotograma de caminar
+        animator.idleFrames = breathe;   // respirar (orden 1,1,2,2,3,3,4,4,4,4,3,3,2,2,1,1 en idleSequence)
+        animator.ledgeGrabFrames = ledgeGrab;
+        animator.ledgeHangFrames = ledgeHang;
+        animator.ledgeClimbUpFrames = ledgeClimbUp;
 
         animator.jumpUpFrames = new Sprite[JumpUpFrameNumbers.Length];
         for (int i = 0; i < JumpUpFrameNumbers.Length; i++)
@@ -288,6 +430,7 @@ public static class PlayerSpriteSetup
         animator.fallAsleepFrames = fallAsleep;
         animator.sleepFrames = sleep;
         animator.wakeUpFrames = wakeUp;
+        animator.fallDeathFrames = fallDeath;
 
         // Los tamaños ya salen iguales al medirlos: los retoques vuelven a 1
         animator.jumpScale = 1f;

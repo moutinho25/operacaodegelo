@@ -67,6 +67,18 @@ public class BackpackUI : MonoBehaviour
     [Tooltip("Color del borde del pingüino seleccionado.")]
     public Color selectedOutlineColor = Color.red;
 
+    [Header("Textos de la ventana")]
+    [Tooltip("Esconde el título ('Mochila') y el texto de detalles ('A mochila está vazia', 'Pinguim #1...'). Son los textos que cuelgan directamente del panel.")]
+    public bool hideTitleAndDetails = true;
+
+    [Header("Fondo desenfocado")]
+    [Tooltip("Detrás de la mochila se ve el juego desenfocado y oscurecido (se captura la pantalla al abrirla). Desmarcado = fondo del panel tal cual.")]
+    public bool blurBackground = true;
+    [Tooltip("Cuánto se desenfoca (cada paso reduce la imagen a la mitad: más pasos = más borroso).")]
+    [Range(1, 7)] public int blurSteps = 5;
+    [Tooltip("Color que oscurece el fondo (más oscuro = más negro; la transparencia no se usa).")]
+    public Color blurTint = new Color(0.4f, 0.45f, 0.55f, 1f);
+
     public bool IsOpen { get; private set; }
     public PenguinData Selected => selected;
 
@@ -77,6 +89,9 @@ public class BackpackUI : MonoBehaviour
     private PenguinData selected;
     private readonly Dictionary<PenguinData, Outline> entries = new Dictionary<PenguinData, Outline>();
     private float timeScaleBeforeOpen = 1f;
+    private RawImage blurImage;
+    private RenderTexture blurTexture;
+    private Coroutine openRoutine;
 
     private void Awake()
     {
@@ -89,7 +104,13 @@ public class BackpackUI : MonoBehaviour
         toggleAction.AddBinding("<Keyboard>/i");
         toggleAction.AddBinding("<Gamepad>/buttonNorth");
 
-        if (panel != null) panel.SetActive(false);
+        if (panel != null)
+        {
+            if (hideTitleAndDetails)
+                foreach (Transform child in panel.transform)
+                    if (child.GetComponent<TMP_Text>() != null) child.gameObject.SetActive(false);
+            panel.SetActive(false);
+        }
     }
 
     private void OnEnable()
@@ -109,6 +130,7 @@ public class BackpackUI : MonoBehaviour
     private void OnDestroy()
     {
         toggleAction.Dispose();
+        ReleaseBlurTexture();
     }
 
     private void Update()
@@ -129,9 +151,89 @@ public class BackpackUI : MonoBehaviour
         Time.timeScale = 0f;   // pausa el juego
 
         selected = null;
+        if (blurBackground) openRoutine = StartCoroutine(OpenWithBlur());
+        else ShowPanel();
+    }
+
+    private void ShowPanel()
+    {
         panel.SetActive(true);
         Rebuild();
         OnPenguinSelected?.Invoke(null);
+    }
+
+    // Captura la pantalla (todavía sin la mochila) al final del fotograma, la desenfoca y la pone detrás
+    private System.Collections.IEnumerator OpenWithBlur()
+    {
+        yield return new WaitForEndOfFrame();   // funciona aunque el juego esté en pausa
+        openRoutine = null;
+        if (!IsOpen) yield break;
+
+        Texture2D shot = ScreenCapture.CaptureScreenshotAsTexture();
+        BuildBlur(shot);
+        Destroy(shot);
+        ShowPanel();
+    }
+
+    // Desenfoque sin shaders: se reduce la imagen a la mitad varias veces (con filtrado bilineal)
+    // y se vuelve a ampliar un paso; al estirarla a pantalla completa queda borrosa.
+    private void BuildBlur(Texture2D source)
+    {
+        EnsureBlurImage();
+        ReleaseBlurTexture();
+
+        int w = source.width, h = source.height;
+        RenderTexture current = RenderTexture.GetTemporary(w, h, 0);
+        current.filterMode = FilterMode.Bilinear;
+        Graphics.Blit(source, current);
+
+        for (int i = 0; i < blurSteps; i++)
+        {
+            w = Mathf.Max(1, w / 2);
+            h = Mathf.Max(1, h / 2);
+            RenderTexture next = RenderTexture.GetTemporary(w, h, 0);
+            next.filterMode = FilterMode.Bilinear;
+            Graphics.Blit(current, next);
+            RenderTexture.ReleaseTemporary(current);
+            current = next;
+        }
+
+        // Un paso hacia arriba suaviza los cuadros que deja la reducción
+        blurTexture = new RenderTexture(w * 2, h * 2, 0) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+        Graphics.Blit(current, blurTexture);
+        RenderTexture.ReleaseTemporary(current);
+
+        blurImage.texture = blurTexture;
+        blurImage.color = new Color(blurTint.r, blurTint.g, blurTint.b, 1f);
+    }
+
+    // Crea (una vez) la imagen del fondo desenfocado: primer hijo del panel, a pantalla completa.
+    // El fondo propio del panel se vuelve transparente para que no tape el desenfoque.
+    private void EnsureBlurImage()
+    {
+        if (blurImage != null) return;
+
+        Image panelImage = panel.GetComponent<Image>();
+        if (panelImage != null) panelImage.color = Color.clear;   // sigue bloqueando clics, pero no se ve
+
+        GameObject go = new GameObject("FondoDesenfocado", typeof(RectTransform), typeof(RawImage));
+        RectTransform rect = go.GetComponent<RectTransform>();
+        rect.SetParent(panel.transform, false);
+        rect.SetAsFirstSibling();   // detrás del dibujo de la mochila
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = Vector2.one;
+        rect.offsetMin = rect.offsetMax = Vector2.zero;
+        blurImage = go.GetComponent<RawImage>();
+        blurImage.raycastTarget = false;
+    }
+
+    private void ReleaseBlurTexture()
+    {
+        if (blurTexture == null) return;
+        if (blurImage != null) blurImage.texture = null;
+        blurTexture.Release();
+        Destroy(blurTexture);
+        blurTexture = null;
     }
 
     public void Close()
@@ -139,8 +241,14 @@ public class BackpackUI : MonoBehaviour
         if (!IsOpen) return;
 
         IsOpen = false;
+        if (openRoutine != null)
+        {
+            StopCoroutine(openRoutine);
+            openRoutine = null;
+        }
         Time.timeScale = timeScaleBeforeOpen;
         panel.SetActive(false);
+        ReleaseBlurTexture();
     }
 
     private void HandleBackpackChanged()

@@ -2,16 +2,20 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-// Barra de estamina física (greybox): rectángulo de relleno sobre un fondo.
-// Solo lee los datos de PhysicalStamina; no cambia nada del juego.
+// Barra de estamina física ("Resistência"). Solo lee los datos de PhysicalStamina; no cambia nada del juego.
 // Aviso de contagio (sección 6): morado y parpadeando mientras Contagion.ShowWarning.
+// Dos formas de uso:
+//  - Greybox: relleno rectangular cuyo ancho se ajusta.
+//  - Arte (HUD): relleno con Image Type = Filled (el anillo); se anima con FillAnimation (suave, rastro, respiración).
 public class StaminaBar : MonoBehaviour
 {
     [Header("Referencias")]
     [Tooltip("Estamina física del jugador.")]
     public PhysicalStamina stamina;
-    [Tooltip("Imagen de relleno (hija del fondo). El script ajusta su ancho.")]
+    [Tooltip("Imagen de relleno (hija de esta barra). Si su Image Type es Filled, se usa fillAmount y la animación; si no, se ajusta su ancho.")]
     public Image fillImage;
+    [Tooltip("Animación del relleno (solo con Image Type = Filled).")]
+    public FillAnimation fillAnimation = new FillAnimation { shimmerAmount = 0.08f, shimmerSpeed = 0.6f };
     [Tooltip("Texto de la barra (opcional).")]
     public TMP_Text label;
     [Tooltip("Contagio del jugador (opcional). Mientras haya infiltrados desenmascarados drenando, la barra se pone morada y parpadea.")]
@@ -40,6 +44,7 @@ public class StaminaBar : MonoBehaviour
     private RectTransform fillRect;
     private int shownCurrent = -1;
     private int shownMax = -1;
+    private bool filledMode;
 
     public void SetInfectionWarning(bool active)
     {
@@ -55,7 +60,8 @@ public class StaminaBar : MonoBehaviour
             fillImage = null;
         }
 
-        if (fillImage != null)
+        filledMode = fillImage != null && fillImage.type == Image.Type.Filled;
+        if (fillImage != null && !filledMode)
         {
             // El relleno se ancla a la izquierda del fondo y su ancho se controla con anchorMax.x
             fillRect = fillImage.rectTransform;
@@ -68,10 +74,18 @@ public class StaminaBar : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (stamina == null || fillRect == null) return;
+        if (stamina == null || fillImage == null) return;
 
-        fillRect.anchorMax = new Vector2(Mathf.Clamp01(stamina.Normalized), 1f);
-        fillImage.color = GetFillColor();
+        float t = Mathf.Clamp01(stamina.Normalized);
+        if (filledMode)
+        {
+            fillAnimation.Apply(fillImage, t, GetFillColor());
+        }
+        else
+        {
+            fillRect.anchorMax = new Vector2(t, 1f);
+            fillImage.color = GetFillColor();
+        }
         UpdateLabel();
     }
 
