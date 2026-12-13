@@ -20,9 +20,9 @@ using UnityEngine;
 public static class LevelBackgroundSetup
 {
     const string LevelFolder = "Assets/_Sprites/NIVEL 1";
-    const string LeftPath = LevelFolder + "/IZQUIERDA CAPA FONDO_suave.png";
-    const string RightPath = LevelFolder + "/DERECHA CAPA FONDO_suave.png";
-    const string FarPath = LevelFolder + "/FONDO_blur.png";
+    const string LeftPath = LevelFolder + "/FONDO 1/IZQUIERDA CAPA FONDO_suave.png";
+    const string RightPath = LevelFolder + "/FONDO 1/DERECHA CAPA FONDO_suave.png";
+    const string FarPath = LevelFolder + "/FONDO 2/FONDO_blur.png";
     const string Piece2Path = LevelFolder + "/CAPA JUGABLE/2.png";
     const string RootName = "Arte Escenario 3";
 
@@ -46,7 +46,7 @@ public static class LevelBackgroundSetup
     static readonly Vector2 Fondo1Factor = new Vector2(0.3f, 0.3f);
     static readonly Vector2 Fondo2Factor = new Vector2(0.75f, 0.75f);
 
-    // Orden de dibujo: piezas jugables −5/−6/−4, sombra −4, pingüino 0
+    // Orden de dibujo: piezas jugables −6/−5/−4, sombra −3, pingüino 0
     const int Fondo1LeftOrder = -21;
     const int Fondo1RightOrder = -20;
     const int Fondo2Order = -30;
@@ -132,7 +132,7 @@ public static class LevelBackgroundSetup
 
         GameObject fondo2 = new GameObject("Fondo2");
         Undo.RegisterCreatedObjectUndo(fondo2, "Colocar fondos del Nivel 1");
-        SceneManager_MoveToScene(fondo2, root);
+        DegeloEditorUtils.MoveToSceneOf(fondo2, root);
         fondo2.transform.position = center;
         fondo2.transform.localScale = new Vector3(baseScale * grow, baseScale * grow, 1f);
         SpriteRenderer sr2 = fondo2.AddComponent<SpriteRenderer>();
@@ -143,13 +143,15 @@ public static class LevelBackgroundSetup
 
         GameObject fondo1 = new GameObject("Fondo1");
         Undo.RegisterCreatedObjectUndo(fondo1, "Colocar fondos del Nivel 1");
-        SceneManager_MoveToScene(fondo1, root);
+        DegeloEditorUtils.MoveToSceneOf(fondo1, root);
         fondo1.transform.position = center;
         fondo1.transform.localScale = new Vector3(baseScale, baseScale, 1f);
         ParallaxLayer p1 = fondo1.AddComponent<ParallaxLayer>();
         p1.factor = Fondo1Factor;
         AddChildSprite(fondo1, "Izquierda", left, Fondo1LeftOrder, LeftOffsetPx / BackgroundPixelsPerUnit);
         AddChildSprite(fondo1, "Derecha", right, Fondo1RightOrder, RightOffsetPx / BackgroundPixelsPerUnit);
+        // 13/12: el Fondo1 sigue hacia abajo en espejo (ver LevelBackgroundMirror)
+        LevelBackgroundMirror.Build(fondo1);
 
         EditorSceneManager.MarkSceneDirty(root.scene);
         Selection.activeGameObject = fondo1;
@@ -218,13 +220,6 @@ public static class LevelBackgroundSetup
         SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
         sr.sprite = sprite;
         sr.sortingOrder = order;
-    }
-
-    // Que el objeto nuevo quede en la misma escena que el nivel
-    private static void SceneManager_MoveToScene(GameObject go, GameObject sceneObject)
-    {
-        if (go.scene != sceneObject.scene)
-            UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(go, sceneObject.scene);
     }
 
     private static bool ConfigureImport(string path)

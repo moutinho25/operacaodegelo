@@ -71,6 +71,9 @@ public class PhysicalStamina : MonoBehaviour
 
     private void Update()
     {
+        // Bajada automática del cambio de nivel: no gasta
+        if (player.AutoSlideDirection != 0) return;
+
         switch (player.CurrentState)
         {
             case PlayerState.WallSlide:

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -63,8 +63,12 @@ public class PlayerController : MonoBehaviour
     [Min(0f)] public float ledgeReachAbove = 0.6f;   // 13/12: antes 0.3, había que ser muy preciso
     [Tooltip("Altura mínima del borde, en fracción del cuerpo desde los pies (0,3 = como mínimo al 30 % de la altura). Más bajo que esto, no se agarra.")]
     [Range(0f, 1f)] public float ledgeMinHeight = 0.3f;
-    [Tooltip("Distancia máxima entre el jugador y la pared del borde para agarrarlo (unidades).")]
-    [Min(0.01f)] public float ledgeProbeDistance = 0.35f;
+    [Tooltip("Saltando: distancia máxima (unidades) entre el jugador y la pared del borde para que el borde lo atraiga y se agarre.")]
+    [Min(0.01f)] public float ledgeMagnetDistance = 0.7f;   // 13/12: sustituye a ledgeProbeDistance (0,35)
+    [Tooltip("Saltando: segundos que tarda en ser atraído hasta el borde (más = se ve más cómo lo atrae).")]
+    [Min(0.02f)] public float ledgeAirPullTime = 0.3f;
+    [Tooltip("Saltando: segundos colgado sin poder hacer nada después de agarrarse, para que se entienda que se ha agarrado.")]
+    [Min(0f)] public float ledgeAirGrabLockTime = 1f;
     [Tooltip("Solo se agarra si no sube más deprisa que esto (unidades/s). Más alto = se engancha antes, aún subiendo.")]
     public float ledgeMaxRiseSpeed = 6f;
     [Tooltip("En el aire también se agarra sin pulsar dirección, si va moviéndose hacia el borde (por ejemplo, tras un salto con carrerilla o un salto de pared).")]
@@ -122,14 +126,38 @@ public class PlayerController : MonoBehaviour
     private float lockTimer;
     public void LockMovement(float seconds) => lockTimer = Mathf.Max(lockTimer, seconds);
 
+    // Bajada automática por la pared (cambio de nivel, LevelTransition): sin control del jugador, se pega a la pared
+    // de ese lado (-1 izquierda, 1 derecha) y desliza a AutoSlideSpeed. 0 = desactivada. No gasta ni mira la estamina.
+    public int AutoSlideDirection { get; set; }
+    public float AutoSlideSpeed { get; set; } = 4f;
+
     // Borde: lado del borde (-1 izquierda, 1 derecha) y si todavía está colgado (antes de pasar por encima).
     // Los usa el PlayerAnimator.
     public int LedgeDirection { get; private set; }
     public bool LedgeHanging => currentState == PlayerState.LedgeHang
                                 || (currentState == PlayerState.LedgeClimb && ledgeTimer < ledgeClimbUpTime);
 
-    // Aviso cuando cambia el estado (anterior, nuevo). Lo usará la estamina física en el paso 2.
+    // Colgado y pulsando la tecla contraria a la pared: lado hacia el que se pulsa (-1 / 1). 0 = nada.
+    // La usa la cámara para asomarse un poco hacia ese lado.
+    public int LedgeLookDirection
+    {
+        get
+        {
+            if (currentState != PlayerState.LedgeHang || waitMoveRelease) return 0;
+            if (ledgeTimer < ledgeMoveTime + ledgeLockTime) return 0;
+            if (Mathf.Abs(moveInput) <= InputDeadzone) return 0;
+            int dir = (int)Mathf.Sign(moveInput);
+            return dir == -LedgeDirection ? dir : 0;
+        }
+    }
+
+    // Aviso cuando cambia el estado (anterior, nuevo). Lo usan la estamina, la reaparición y la animación.
     public event Action<PlayerState, PlayerState> OnStateChanged;
+
+    // Por debajo de esto, el stick o las teclas cuentan como "sin pulsar"
+    private const float InputDeadzone = 0.1f;
+    // Hueco entre el collider y la pared al colgarse o subir a un borde
+    private const float LedgeSkin = 0.02f;
 
     private Rigidbody2D rb;
     private Collider2D col;
@@ -140,6 +168,7 @@ public class PlayerController : MonoBehaviour
     private InputAction grabAction;
     private InputAction downAction;
     private InputAction upAction;
+    private InputAction[] allActions;
 
     // Contactos con el suelo: solo cuentan superficies que empujan hacia arriba (normal entre 45° y 135°)
     private ContactFilter2D groundContactFilter;
@@ -158,10 +187,13 @@ public class PlayerController : MonoBehaviour
     private float coyoteTimer;
     private float wallJumpTimer;
 
-    // Subida al borde: tres puntos (colgado, a la altura del borde, encima) en posiciones del Rigidbody
+    // Recorridos guiados del borde, en posiciones del Rigidbody:
+    // colgarse = start → mid → hang; subir = hang → up (a la altura del borde) → top (de pie encima)
     private Vector2 ledgeStart, ledgeMid, ledgeHang, ledgeUp, ledgeTop;
     private float ledgeFaceX, ledgeSurfaceY;   // canto de la pared y altura de la parte de arriba del borde
     private float ledgeTimer;
+    private float ledgeMoveTime;   // duración del recorrido guiado hasta quedar colgado (caminando o saltando)
+    private float ledgeLockTime;   // segundos colgado sin aceptar teclas
     private float ledgeCooldownTimer;
     private RigidbodyType2D bodyTypeBeforeLedge;
 
@@ -222,15 +254,13 @@ public class PlayerController : MonoBehaviour
         upAction.AddBinding("<Keyboard>/upArrow");
         upAction.AddBinding("<Gamepad>/leftStick/up");
         upAction.AddBinding("<Gamepad>/dpad/up");
+
+        allActions = new[] { moveAction, jumpAction, grabAction, downAction, upAction };
     }
 
     private void OnEnable()
     {
-        moveAction.Enable();
-        jumpAction.Enable();
-        grabAction.Enable();
-        downAction.Enable();
-        upAction.Enable();
+        foreach (InputAction action in allActions) action.Enable();
     }
 
     private void OnDisable()
@@ -242,20 +272,12 @@ public class PlayerController : MonoBehaviour
             currentState = PlayerState.Fall;
         }
 
-        moveAction.Disable();
-        jumpAction.Disable();
-        grabAction.Disable();
-        downAction.Disable();
-        upAction.Disable();
+        foreach (InputAction action in allActions) action.Disable();
     }
 
     private void OnDestroy()
     {
-        moveAction.Dispose();
-        jumpAction.Dispose();
-        grabAction.Dispose();
-        downAction.Dispose();
-        upAction.Dispose();
+        foreach (InputAction action in allActions) action.Dispose();
     }
 
     private void Start()
@@ -269,6 +291,16 @@ public class PlayerController : MonoBehaviour
         // Con el juego en pausa (mochila abierta) no se lee la entrada
         if (Time.timeScale == 0f) return;
 
+        // Bajada automática: no se lee la entrada
+        if (AutoSlideDirection != 0)
+        {
+            moveInput = 0f;
+            jumpBufferTimer = 0f;
+            grabHeld = downHeld = upHeld = false;
+            FacingDirection = AutoSlideDirection;
+            return;
+        }
+
         // Movimiento bloqueado (mirando abajo): se queda quieto y no se guardan saltos
         if (MovementLocked || lockTimer > 0f)
         {
@@ -279,7 +311,7 @@ public class PlayerController : MonoBehaviour
         }
 
         // Dormido: la primera pulsación solo lo despierta
-        if (IsAsleep && (Mathf.Abs(moveAction.ReadValue<float>()) > 0.1f || jumpAction.WasPressedThisFrame()))
+        if (IsAsleep && (Mathf.Abs(moveAction.ReadValue<float>()) > InputDeadzone || jumpAction.WasPressedThisFrame()))
         {
             IsAsleep = false;
             moveInput = 0f;
@@ -298,8 +330,13 @@ public class PlayerController : MonoBehaviour
         else
             jumpBufferTimer -= Time.deltaTime;
 
-        if (moveInput > 0.1f) FacingDirection = 1;
-        else if (moveInput < -0.1f) FacingDirection = -1;
+        // Colgado o subiendo sigue mirando a la pared: la tecla contraria solo mueve la cámara
+        bool onLedge = currentState == PlayerState.LedgeHang || currentState == PlayerState.LedgeClimb;
+        if (!onLedge)
+        {
+            if (moveInput > InputDeadzone) FacingDirection = 1;
+            else if (moveInput < -InputDeadzone) FacingDirection = -1;
+        }
     }
 
     // La física y la máquina de estados se actualizan en FixedUpdate.
@@ -323,13 +360,19 @@ public class PlayerController : MonoBehaviour
         CheckSurroundings();
 
         // El coyote time solo se recarga al estar apoyado (no mientras se sube tras un salto)
-        if (IsGrounded && rb.linearVelocity.y <= 0.01f)
+        if (IsStandingOnGround)
             coyoteTimer = coyoteTime;
         else
             coyoteTimer -= Time.fixedDeltaTime;
 
         if (wallJumpTimer > 0f)
             wallJumpTimer -= Time.fixedDeltaTime;
+
+        if (AutoSlideDirection != 0)
+        {
+            UpdateAutoSlide();
+            return;
+        }
 
         switch (currentState)
         {
@@ -367,11 +410,11 @@ public class PlayerController : MonoBehaviour
         }
 
         // Caminando hacia un borde con caída: se descuelga en vez de caerse
-        if (Mathf.Abs(moveInput) > 0.1f && TryHangFromGround(moveInput > 0f ? 1 : -1))
+        if (Mathf.Abs(moveInput) > InputDeadzone && TryHangFromGround(moveInput > 0f ? 1 : -1))
             return;
 
         SetHorizontalVelocity(moveInput * moveSpeed);
-        ChangeState(Mathf.Abs(moveInput) > 0.1f ? PlayerState.Walk : PlayerState.Idle);
+        ChangeState(Mathf.Abs(moveInput) > InputDeadzone ? PlayerState.Walk : PlayerState.Idle);
     }
 
     // FALL: en el aire. Velocidad de caída limitada.
@@ -383,7 +426,7 @@ public class PlayerController : MonoBehaviour
             return;
         }
 
-        if (IsGrounded && rb.linearVelocity.y <= 0.01f)
+        if (IsStandingOnGround)
         {
             ChangeState(PlayerState.Idle);
             return;
@@ -401,11 +444,35 @@ public class PlayerController : MonoBehaviour
         }
 
         // Sin pulsar nada se conserva la dirección del salto; pulsando, se cambia poco a poco
-        if (Mathf.Abs(moveInput) > 0.1f)
+        if (Mathf.Abs(moveInput) > InputDeadzone)
         {
             float targetSpeed = moveInput * moveSpeed;
             SetHorizontalVelocity(Mathf.MoveTowards(rb.linearVelocity.x, targetSpeed, airAcceleration * Time.fixedDeltaTime));
         }
+        ClampFallSpeed();
+    }
+
+    // Bajada automática: pegado a la pared de su lado, deslizando; sin pared, se acerca a ella mientras cae.
+    private void UpdateAutoSlide()
+    {
+        int dir = AutoSlideDirection;
+        // Si estaba colgado de un borde, se suelta (el Rigidbody vuelve a ser Dynamic)
+        if (currentState == PlayerState.LedgeHang || currentState == PlayerState.LedgeClimb)
+            ReleaseLedge(PlayerState.Fall);
+        if (IsStandingOnGround)
+        {
+            SetHorizontalVelocity(0f);
+            ChangeState(PlayerState.Idle);
+            return;
+        }
+        if (WallDirection == dir)
+        {
+            ChangeState(PlayerState.WallSlide);
+            rb.linearVelocity = new Vector2(0f, -AutoSlideSpeed);
+            return;
+        }
+        ChangeState(PlayerState.Fall);
+        SetHorizontalVelocity(dir * moveSpeed * 0.5f);
         ClampFallSpeed();
     }
 
@@ -449,7 +516,7 @@ public class PlayerController : MonoBehaviour
     // WALL_JUMP: impulso diagonal alejándose de la pared. Sin control horizontal durante un instante.
     private void UpdateWallJump()
     {
-        if (IsGrounded && rb.linearVelocity.y <= 0.01f)
+        if (IsStandingOnGround)
         {
             ChangeState(PlayerState.Idle);
             return;
@@ -469,7 +536,7 @@ public class PlayerController : MonoBehaviour
     // Hacia qué lado buscar un borde en el aire: la tecla pulsada o, sin pulsar, hacia donde se mueve (0 = ninguno)
     private int AirGrabDirection()
     {
-        if (Mathf.Abs(moveInput) > 0.1f) return moveInput > 0f ? 1 : -1;
+        if (Mathf.Abs(moveInput) > InputDeadzone) return moveInput > 0f ? 1 : -1;
         if (ledgeGrabWithoutInput && Mathf.Abs(rb.linearVelocity.x) > 0.5f) return rb.linearVelocity.x > 0f ? 1 : -1;
         return 0;
     }
@@ -521,16 +588,15 @@ public class PlayerController : MonoBehaviour
         if (!top) return false;
         float ledgeY = top.point.y;
 
-        const float skin = 0.02f;
         Vector2 offset = (Vector2)b.center - rb.position;
-        Vector2 hangCenter = new Vector2(faceX + d * (b.extents.x + skin), ledgeY - b.extents.y + ledgeHangHeadAbove);
-        Vector2 outCenter = new Vector2(hangCenter.x, ledgeY + b.extents.y + skin);   // ya fuera del borde, a la altura de antes
+        Vector2 hangCenter = new Vector2(faceX + d * (b.extents.x + LedgeSkin), ledgeY - b.extents.y + ledgeHangHeadAbove);
+        Vector2 outCenter = new Vector2(hangCenter.x, ledgeY + b.extents.y + LedgeSkin);   // ya fuera del borde, a la altura de antes
 
         Vector2 checkSize = (Vector2)b.size * 0.9f;
         if (Physics2D.OverlapBox(outCenter, checkSize, 0f, solidLayers)) return false;
         if (Physics2D.OverlapBox(hangCenter, checkSize, 0f, solidLayers)) return false;
 
-        BeginHang(-d, faceX, ledgeY, rb.position, outCenter - offset, hangCenter - offset);
+        BeginHang(-d, faceX, ledgeY, rb.position, outCenter - offset, hangCenter - offset, ledgeDropTime, ledgeHangTime);
         return true;
     }
 
@@ -541,39 +607,47 @@ public class PlayerController : MonoBehaviour
         if (rb.linearVelocity.y > ledgeMaxRiseSpeed) return false;
 
         Bounds b = col.bounds;
-        float edgeX = dir > 0 ? b.max.x : b.min.x;
-        float probeX = edgeX + dir * ledgeProbeDistance;
         float probeTop = b.max.y + ledgeReachAbove;
         float lowest = b.min.y + b.size.y * ledgeMinHeight;
+        float reach = b.extents.x + ledgeMagnetDistance;   // desde el centro del cuerpo
 
-        // Encima del borde tiene que haber aire (si no, la pared sigue más arriba: no es un borde)
-        Vector2 probeStart = new Vector2(probeX, probeTop);
+        // 1. La pared del borde: rayos horizontales de arriba abajo; el primero que choca con una pared vertical
+        RaycastHit2D face = default;
+        for (float y = probeTop; y >= lowest; y -= 0.1f)
+        {
+            RaycastHit2D hit = Physics2D.Raycast(new Vector2(b.center.x, y), Vector2.right * dir, reach, solidLayers);
+            if (hit && Mathf.Abs(hit.normal.x) >= 0.7f) { face = hit; break; }
+        }
+        if (!face) return false;
+        float faceX = face.point.x;
+
+        // 2. Encima del canto tiene que haber aire (si no, la pared sigue más arriba: no es un borde)
+        Vector2 probeStart = new Vector2(faceX + dir * 0.05f, probeTop);
         if (Physics2D.OverlapPoint(probeStart, solidLayers)) return false;
 
-        // Rayo hacia abajo: la parte de arriba del borde, plana
-        RaycastHit2D top = Physics2D.Raycast(probeStart, Vector2.down, probeTop - lowest, solidLayers);
+        // 3. Rayo hacia abajo justo dentro del canto: la parte de arriba del borde, plana
+        RaycastHit2D top = Physics2D.Raycast(probeStart, Vector2.down, probeTop - lowest + 0.1f, solidLayers);
         if (!top || top.normal.y < 0.7f) return false;
         float ledgeY = top.point.y;
 
-        // Rayo horizontal justo por debajo de la parte de arriba: el canto de la pared
-        RaycastHit2D face = Physics2D.Raycast(new Vector2(b.center.x, ledgeY - 0.05f), Vector2.right * dir,
-                                              b.extents.x + ledgeProbeDistance + 0.05f, solidLayers);
-        if (!face || Mathf.Abs(face.normal.x) < 0.7f) return false;
-        float faceX = face.point.x;
-
-        const float skin = 0.02f;
         Vector2 offset = (Vector2)b.center - rb.position;
-        Vector2 hangCenter = new Vector2(faceX - dir * (b.extents.x + skin), ledgeY - b.extents.y + ledgeHangHeadAbove);
+        Vector2 hangCenter = new Vector2(faceX - dir * (b.extents.x + LedgeSkin), ledgeY - b.extents.y + ledgeHangHeadAbove);
         if (Physics2D.OverlapBox(hangCenter, (Vector2)b.size * 0.9f, 0f, solidLayers)) return false;
 
+        // Lo atrae hasta el borde y lo deja un momento colgado sin poder hacer nada
         Vector2 hang = hangCenter - offset;
-        BeginHang(dir, faceX, ledgeY, rb.position, Vector2.Lerp(rb.position, hang, 0.5f), hang);
+        BeginHang(dir, faceX, ledgeY, rb.position, Vector2.Lerp(rb.position, hang, 0.5f), hang,
+                  ledgeAirPullTime, ledgeAirGrabLockTime);
         return true;
     }
 
-    // Empieza a colgarse: recorrido guiado start → mid → hang (en posiciones del Rigidbody)
-    private void BeginHang(int wallDir, float faceX, float ledgeY, Vector2 start, Vector2 mid, Vector2 hang)
+    // Empieza a colgarse: recorrido guiado start → mid → hang (en posiciones del Rigidbody) que dura moveTime;
+    // después, lockTime segundos colgado antes de aceptar teclas
+    private void BeginHang(int wallDir, float faceX, float ledgeY, Vector2 start, Vector2 mid, Vector2 hang,
+                           float moveTime, float lockTime)
     {
+        ledgeMoveTime = Mathf.Max(0.02f, moveTime);
+        ledgeLockTime = lockTime;
         ledgeFaceX = faceX;
         ledgeSurfaceY = ledgeY;
         ledgeStart = start;
@@ -583,7 +657,7 @@ public class PlayerController : MonoBehaviour
         LedgeDirection = wallDir;
         FacingDirection = wallDir;   // mira a la pared
         jumpBufferTimer = 0f;
-        waitMoveRelease = Mathf.Abs(moveInput) > 0.1f;
+        waitMoveRelease = Mathf.Abs(moveInput) > InputDeadzone;
 
         bodyTypeBeforeLedge = rb.bodyType;
         rb.linearVelocity = Vector2.zero;
@@ -599,9 +673,9 @@ public class PlayerController : MonoBehaviour
         ledgeTimer += Time.fixedDeltaTime;
 
         // Descolgándose: primero sale del borde y después baja hasta colgar
-        if (ledgeTimer < ledgeDropTime)
+        if (ledgeTimer < ledgeMoveTime)
         {
-            float half = ledgeDropTime * 0.5f;
+            float half = ledgeMoveTime * 0.5f;
             Vector2 target = ledgeTimer < half
                 ? Vector2.Lerp(ledgeStart, ledgeMid, Smooth(ledgeTimer / half))
                 : Vector2.Lerp(ledgeMid, ledgeHang, Smooth((ledgeTimer - half) / half));
@@ -610,13 +684,22 @@ public class PlayerController : MonoBehaviour
         }
         rb.MovePosition(ledgeHang);
 
-        // Un instante colgado antes de aceptar teclas (la de caminar suele seguir pulsada)
-        if (ledgeTimer < ledgeDropTime + ledgeHangTime) return;
+        // Un rato colgado antes de aceptar teclas (caminando: la tecla suele seguir pulsada; saltando: que se vea que se agarró).
+        // Lo único que no espera es W (subir): se puede subir enseguida.
+        if (ledgeTimer < ledgeMoveTime + ledgeLockTime)
+        {
+            jumpBufferTimer = 0f;   // lo pulsado mientras tanto no se guarda para después
+            if (upHeld) StartClimbFromHang();
+            return;
+        }
 
         // La tecla con la que llegó caminando al borde no cuenta: hay que soltarla y volver a pulsar
-        bool horizontal = Mathf.Abs(moveInput) > 0.1f;
+        bool horizontal = Mathf.Abs(moveInput) > InputDeadzone;
         if (waitMoveRelease && !horizontal) waitMoveRelease = false;
-        bool climbPressed = upHeld || (horizontal && !waitMoveRelease);
+        // Sube con W o con la tecla hacia la pared (mirando a la derecha: D; a la izquierda: A).
+        // La tecla contraria no sube: la cámara se asoma hacia ese lado (LedgeLookDirection).
+        bool towardWall = horizontal && (int)Mathf.Sign(moveInput) == LedgeDirection;
+        bool climbPressed = upHeld || (towardWall && !waitMoveRelease);
 
         // Espacio: salto de pared alejándose (igual que Shift + Espacio en la pared)
         if (jumpBufferTimer > 0f)
@@ -659,10 +742,9 @@ public class PlayerController : MonoBehaviour
     private void StartClimbFromHang()
     {
         Bounds b = col.bounds;
-        const float skin = 0.02f;
         Vector2 offset = (Vector2)b.center - rb.position;
         int dir = LedgeDirection;
-        Vector2 upCenter = new Vector2(b.center.x, ledgeSurfaceY + b.extents.y + skin);
+        Vector2 upCenter = new Vector2(b.center.x, ledgeSurfaceY + b.extents.y + LedgeSkin);
         Vector2 topCenter = new Vector2(ledgeFaceX + dir * (b.extents.x + ledgeStandInset), upCenter.y);
 
         Vector2 checkSize = (Vector2)b.size * 0.9f;
@@ -708,6 +790,9 @@ public class PlayerController : MonoBehaviour
         rb.MovePosition(target);
     }
 
+    // Apoyado en el suelo y sin subir (justo después de saltar todavía toca el suelo, pero ya sube)
+    private bool IsStandingOnGround => IsGrounded && rb.linearVelocity.y <= 0.01f;
+
     private static float Smooth(float x) => Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(x));
 
     private void SetHorizontalVelocity(float x)
@@ -738,11 +823,9 @@ public class PlayerController : MonoBehaviour
     {
         Bounds b = col.bounds;
 
-        // Caja de suelo algo más estrecha que el jugador, para no confundir paredes con suelo
-        Vector2 groundCenter = new Vector2(b.center.x, b.min.y - checkDistance * 0.5f);
-        Vector2 groundSize = new Vector2(b.size.x * 0.9f, checkDistance);
         // Además de la caja, cuenta cualquier contacto real con suelo debajo (normal hacia arriba).
         // Así no se queda "en el aire" si se apoya en una esquina o en un punto que la caja no toca.
+        GroundCheckBox(b, out Vector2 groundCenter, out Vector2 groundSize);
         bool groundBelow = Physics2D.OverlapBox(groundCenter, groundSize, 0f, solidLayers)
                            || rb.IsTouching(groundContactFilter);
 
@@ -755,10 +838,9 @@ public class PlayerController : MonoBehaviour
 
         IsGrounded = groundBelow || restingTimer >= restingTime;
 
-        // Cajas de pared algo más bajas que el jugador, para no confundir el suelo con pared
-        Vector2 wallSize = new Vector2(checkDistance, b.size.y * 0.8f);
-        bool wallRight = Physics2D.OverlapBox(new Vector2(b.max.x + checkDistance * 0.5f, b.center.y), wallSize, 0f, solidLayers);
-        bool wallLeft = Physics2D.OverlapBox(new Vector2(b.min.x - checkDistance * 0.5f, b.center.y), wallSize, 0f, solidLayers);
+        WallCheckBoxes(b, out Vector2 rightCenter, out Vector2 leftCenter, out Vector2 wallSize);
+        bool wallRight = Physics2D.OverlapBox(rightCenter, wallSize, 0f, solidLayers);
+        bool wallLeft = Physics2D.OverlapBox(leftCenter, wallSize, 0f, solidLayers);
 
         if (wallRight && wallLeft) WallDirection = FacingDirection;
         else if (wallRight) WallDirection = 1;
@@ -766,12 +848,27 @@ public class PlayerController : MonoBehaviour
         else WallDirection = 0;
     }
 
+    // Caja de suelo, algo más estrecha que el jugador para no confundir paredes con suelo
+    private void GroundCheckBox(Bounds b, out Vector2 center, out Vector2 size)
+    {
+        center = new Vector2(b.center.x, b.min.y - checkDistance * 0.5f);
+        size = new Vector2(b.size.x * 0.9f, checkDistance);
+    }
+
+    // Cajas de pared, algo más bajas que el jugador para no confundir el suelo con pared
+    private void WallCheckBoxes(Bounds b, out Vector2 rightCenter, out Vector2 leftCenter, out Vector2 size)
+    {
+        rightCenter = new Vector2(b.max.x + checkDistance * 0.5f, b.center.y);
+        leftCenter = new Vector2(b.min.x - checkDistance * 0.5f, b.center.y);
+        size = new Vector2(checkDistance, b.size.y * 0.8f);
+    }
+
     // Un Composite Collider 2D en "Outlines" es solo un contorno hueco: si el jugador lo atraviesa un poco al caer,
     // queda dentro, no detecta el suelo y la sombra se va a la línea de abajo. Tiene que estar en "Polygons".
     // Se corrige solo al empezar (solo durante esa partida) y se avisa para cambiarlo también en el Inspector.
     private void FixHollowComposites()
     {
-        foreach (CompositeCollider2D composite in FindObjectsByType<CompositeCollider2D>(FindObjectsSortMode.None))
+        foreach (CompositeCollider2D composite in FindObjectsByType<CompositeCollider2D>())
         {
             if (composite.geometryType != CompositeCollider2D.GeometryType.Outlines) continue;
             if ((solidLayers.value & (1 << composite.gameObject.layer)) == 0) continue;
@@ -804,12 +901,12 @@ public class PlayerController : MonoBehaviour
         Collider2D c = col != null ? col : GetComponent<Collider2D>();
         if (c == null) return;
 
-        Bounds b = c.bounds;
+        GroundCheckBox(c.bounds, out Vector2 groundCenter, out Vector2 groundSize);
+        WallCheckBoxes(c.bounds, out Vector2 rightCenter, out Vector2 leftCenter, out Vector2 wallSize);
         Gizmos.color = Color.green;
-        Gizmos.DrawWireCube(new Vector2(b.center.x, b.min.y - checkDistance * 0.5f), new Vector2(b.size.x * 0.9f, checkDistance));
+        Gizmos.DrawWireCube(groundCenter, groundSize);
         Gizmos.color = Color.red;
-        Vector2 wallSize = new Vector2(checkDistance, b.size.y * 0.8f);
-        Gizmos.DrawWireCube(new Vector2(b.max.x + checkDistance * 0.5f, b.center.y), wallSize);
-        Gizmos.DrawWireCube(new Vector2(b.min.x - checkDistance * 0.5f, b.center.y), wallSize);
+        Gizmos.DrawWireCube(rightCenter, wallSize);
+        Gizmos.DrawWireCube(leftCenter, wallSize);
     }
 }

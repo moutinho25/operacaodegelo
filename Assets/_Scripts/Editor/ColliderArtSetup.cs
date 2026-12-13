@@ -144,7 +144,7 @@ public static class ColliderArtSetup
         // Apagar los colliders de las plataformas grises escondidas que quedan debajo del dibujo
         Bounds artBounds = art.bounds;
         List<string> disabled = new List<string>();
-        foreach (Collider2D c in Object.FindObjectsByType<Collider2D>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+        foreach (Collider2D c in Object.FindObjectsByType<Collider2D>(FindObjectsInactive.Exclude))
         {
             if (!c.enabled || c.isTrigger || c.transform.IsChildOf(root.transform)) continue;
             SpriteRenderer sr = c.GetComponent<SpriteRenderer>();

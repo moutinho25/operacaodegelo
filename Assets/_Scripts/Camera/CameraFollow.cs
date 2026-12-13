@@ -6,6 +6,7 @@ using UnityEngine.Serialization;
 // para anticipar la caída (sección 4: aprox. 70 % abajo y 30 % arriba).
 // Manteniendo S (o flecha abajo) la cámara baja y se aleja un poco para ver las plataformas de abajo,
 // sin perder nunca de vista al jugador. Mientras tanto el jugador no se puede mover.
+// Colgado de un borde, la tecla contraria a la pared mueve la cámara un poco hacia un lado.
 [RequireComponent(typeof(Camera))]
 public class CameraFollow : MonoBehaviour
 {
@@ -72,6 +73,20 @@ public class CameraFollow : MonoBehaviour
     [Tooltip("Segundos agarrado a la pared antes de que la cámara empiece a bajar (evita que dé saltos al agarrarse un momento).")]
     [Min(0f)] public float wallLookDelay = 0.15f;
 
+    [Header("Asomarse colgado del borde")]
+    [Tooltip("Colgado de un borde, la tecla contraria a la pared (mirando a la derecha: A; a la izquierda: D) " +
+             "mueve la cámara un poco hacia un lado, como S hacia abajo.")]
+    public bool lookSideOnLedge = true;
+    [Tooltip("Marcado: la cámara va hacia el lado de la tecla pulsada (para ver dónde se saltaría). " +
+             "Desmarcado: va hacia el lado contrario (hacia la pared).")]
+    public bool ledgeLookTowardKey = true;
+    [Tooltip("Cuántas unidades se mueve la cámara hacia el lado.")]
+    [Min(0f)] public float ledgeLookDistance = 2f;
+    [Tooltip("Velocidad a la que se mueve hacia el lado y vuelve (unidades por segundo).")]
+    [Min(0.1f)] public float ledgeLookSpeed = 6f;
+    [Tooltip("Segundos que hay que mantener la tecla antes de que la cámara se mueva.")]
+    [Min(0f)] public float ledgeLookDelay = 0.15f;
+
     [Header("Temblor al caer")]
     [Tooltip("Altura de caída (unidades) a partir de la cual la cámara tiembla al aterrizar. 0 = siempre.")]
     [Min(0f)] public float shakeMinFall = 4f;
@@ -103,6 +118,9 @@ public class CameraFollow : MonoBehaviour
     private float wallTime;         // segundos que lleva agarrado a la pared
     private bool waitForRelease;    // la tecla venía pulsada de antes: hay que soltarla y volver a pulsar
     private float lookProgress;     // 0 = posición normal, 1 = mirando abajo del todo
+    private float sideHeld;         // segundos que lleva pulsada la tecla contraria colgado del borde
+    private int sideDirection;      // último lado pedido (-1 / 1)
+    private float sideProgress;     // -1 a 1: cuánto se ha movido la cámara hacia un lado
 
     private void Awake()
     {
@@ -255,6 +273,9 @@ public class CameraFollow : MonoBehaviour
         lookDownHeld = 0f;
         wallTime = 0f;
         lookProgress = 0f;
+        sideHeld = 0f;
+        sideProgress = 0f;
+        deathZoomAmount = 0f;
         cam.orthographicSize = cameraSize;
         basePosition = transform.position;   // para que GetTargetPosition use la posición actual
         basePosition = GetTargetPosition();
@@ -270,6 +291,7 @@ public class CameraFollow : MonoBehaviour
         if (target == null) return;
 
         UpdateLookDown();
+        UpdateLedgeLook();
         cam.orthographicSize = cameraSize + lookDownExtraZoom * lookProgress;
 
         // El seguimiento se calcula sin el temblor, y el temblor se suma al final
@@ -279,7 +301,29 @@ public class CameraFollow : MonoBehaviour
         pos.y = Mathf.SmoothDamp(pos.y, desired.y, ref velocityY, smoothTimeY);
         basePosition = pos;
         transform.position = pos + ShakeOffset(Time.deltaTime);
+
+        // Zoom al morir (DeathScreenTransition): se acerca al pingüino sin salirse de los límites laterales
+        if (deathZoomAmount > 0f)
+        {
+            cam.orthographicSize = Mathf.Lerp(cam.orthographicSize, deathZoomSize, deathZoomAmount);
+            Vector3 focus = new Vector3(ClampX(deathFocus.x), deathFocus.y, transform.position.z);
+            transform.position = Vector3.Lerp(transform.position, focus, deathZoomAmount);
+        }
     }
+
+    // ---------- Zoom al morir (lo maneja DeathScreenTransition) ----------
+    private float deathZoomAmount;     // 0 = normal, 1 = acercada del todo
+    private Vector2 deathFocus;
+    private float deathZoomSize;
+
+    public void SetDeathZoom(float amount, Vector2 focus, float size)
+    {
+        deathZoomAmount = Mathf.Clamp01(amount);
+        deathFocus = focus;
+        deathZoomSize = size;
+    }
+
+    public void ClearDeathZoom() => deathZoomAmount = 0f;
 
     // Baja la cámara poco a poco mientras se mantiene la tecla; al soltarla vuelve
     private void UpdateLookDown()
@@ -323,6 +367,24 @@ public class CameraFollow : MonoBehaviour
         lookProgress = Mathf.MoveTowards(lookProgress, (looking || wallLooking) ? 1f : 0f, dt / duration);
     }
 
+    // Colgado del borde con la tecla contraria pulsada: la cámara se mueve poco a poco hacia un lado; al soltar vuelve
+    private void UpdateLedgeLook()
+    {
+        float dt = Time.deltaTime;
+        int dir = lookSideOnLedge && player != null ? player.LedgeLookDirection : 0;
+
+        if (dir != 0 && dir == sideDirection) sideHeld += dt;
+        else sideHeld = dir != 0 ? dt : 0f;
+        if (dir != 0) sideDirection = dir;
+
+        float goal = 0f;
+        if (dir != 0 && sideHeld >= ledgeLookDelay)
+            goal = ledgeLookTowardKey ? dir : -dir;
+
+        float duration = Mathf.Max(ledgeLookDistance, 0.5f) / ledgeLookSpeed;
+        sideProgress = Mathf.MoveTowards(sideProgress, goal, dt / duration);
+    }
+
     // Teclado (S, flecha abajo), cruceta, o stick claramente hacia abajo (no en diagonal)
     private bool IsLookDownPressed()
     {
@@ -347,7 +409,8 @@ public class CameraFollow : MonoBehaviour
         float spaceAbove = 2f * size * (1f - viewBelowFraction) - headAbove - topMargin;
         float lookOffset = Mathf.Min(lookDownDistance, Mathf.Max(0f, spaceAbove)) * lookProgress;
 
-        float x = ClampX(followX ? target.position.x : basePosition.x);
+        float baseX = followX ? target.position.x : basePosition.x;
+        float x = ClampX(baseX + ledgeLookDistance * sideProgress);
         return new Vector3(x, target.position.y + offsetY - lookOffset, basePosition.z);
     }
 }

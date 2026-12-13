@@ -40,23 +40,7 @@ public class HeatBar : MonoBehaviour
 
     private void Awake()
     {
-        // El relleno debe ser HIJO del fondo; si no, se estiraría por toda la pantalla
-        if (fillImage != null && fillImage.transform.parent != transform)
-        {
-            Debug.LogError($"HeatBar: 'Fill Image' debe ser una imagen HIJA de '{name}' (el Relleno), no el fondo ni otra barra.", this);
-            fillImage = null;
-        }
-
-        filledMode = fillImage != null && fillImage.type == Image.Type.Filled;
-        if (fillImage != null && !filledMode)
-        {
-            // El relleno se ancla a la izquierda del fondo y su ancho se controla con anchorMax.x
-            fillRect = fillImage.rectTransform;
-            fillRect.anchorMin = Vector2.zero;
-            fillRect.anchorMax = Vector2.one;
-            fillRect.offsetMin = Vector2.zero;
-            fillRect.offsetMax = Vector2.zero;
-        }
+        filledMode = FillAnimation.PrepareFill(this, ref fillImage, out fillRect);
     }
 
     private void LateUpdate()
@@ -64,7 +48,7 @@ public class HeatBar : MonoBehaviour
         if (heat == null || fillImage == null) return;
 
         float t = Mathf.Clamp01(heat.Normalized);
-        Color color = t <= lowThreshold ? GetBlinkColor() : normalColor;
+        Color color = t <= lowThreshold ? FillAnimation.Blink(lowColor, blinkSpeed, blinkMinAlpha) : normalColor;
 
         if (filledMode)
         {
@@ -76,14 +60,6 @@ public class HeatBar : MonoBehaviour
             fillImage.color = color;
         }
         UpdateLabel(t);
-    }
-
-    private Color GetBlinkColor()
-    {
-        float wave = (Mathf.Sin(Time.unscaledTime * blinkSpeed * 2f * Mathf.PI) + 1f) * 0.5f;
-        Color c = lowColor;
-        c.a = Mathf.Lerp(blinkMinAlpha, 1f, wave);
-        return c;
     }
 
     // Solo reescribe el texto cuando cambia el porcentaje

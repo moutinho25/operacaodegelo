@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 // Animación del jugador por fotogramas (sin Animator Controller).
 // Solo escucha al PlayerController: no toca la física ni la máquina de estados,
@@ -101,14 +101,20 @@ public class PlayerAnimator : MonoBehaviour
     [Tooltip("Fotogramas por segundo colgado.")]
     [Min(0.1f)] public float ledgeHangFps = 3f;
 
-    // El menú "Degelo → Montar sprites del pingüino" ya iguala el tamaño de todas las animaciones
-    // midiendo los dibujos; estos valores son solo para retoques finos (el menú los vuelve a poner a 1).
     [Header("Muerte por caída")]
     [Tooltip("Fotogramas de morir al caer desde demasiado alto (susto, revienta, esqueleto). Se reproducen una vez y se queda el último hasta reaparecer. Miran a la DERECHA.")]
     public Sprite[] fallDeathFrames;
     [Tooltip("Fotogramas por segundo de la muerte por caída. El jugador reaparece al llegar al último fotograma (más Fall Death Extra Delay de PlayerRespawn).")]
     [Min(0.1f)] public float fallDeathFps = 12f;
 
+    [Header("Muerte por pinchos")]
+    [Tooltip("Fotogramas de morir en unos pinchos (se hincha, revienta, humo). Se reproducen una vez durante el zoom, antes del reloj; se queda el último hasta reaparecer. Miran a la DERECHA.")]
+    public Sprite[] spikeDeathFrames;
+    [Tooltip("Fotogramas por segundo de la muerte por pinchos.")]
+    [Min(0.1f)] public float spikeDeathFps = 12f;
+
+    // El menú "Degelo → Montar sprites del pingüino" ya iguala el tamaño de todas las animaciones
+    // midiendo los dibujos; estos valores son solo para retoques finos (el menú los vuelve a poner a 1).
     [Header("Retoque de tamaño de cada animación (1 = sin cambios)")]
     [Tooltip("Tamaño de los dibujos del salto normal (subir, lo alto, caer, aterrizar).")]
     [Min(0.1f)] public float jumpScale = 1f;
@@ -143,12 +149,23 @@ public class PlayerAnimator : MonoBehaviour
     private bool sleepLooping;         // true cuando ya acabó de dormirse y está durmiendo en bucle
     private float wakeTimer = -1f;     // tiempo desde que empezó a despertarse (-1 = no se está despertando)
     private PlayerRespawn respawn;
-    private float deathTimer = -1f;    // tiempo desde la muerte por caída (-1 = no está muriendo)
+    private float deathTimer = -1f;    // tiempo desde la muerte con animación (-1 = no está muriendo)
+    private Sprite[] deathFrames;      // animación de muerte en marcha (caída o pinchos)
+    private float deathFps = 12f;
 
     // PlayerRespawn lo consulta para dejar el dibujo a la vista al morir por caída
     public bool HasFallDeathAnimation => HasFrames(fallDeathFrames);
     // Segundos hasta que aparece el último fotograma de la muerte por caída (ahí reaparece el jugador)
     public float FallDeathDuration => HasFallDeathAnimation ? (fallDeathFrames.Length - 1) / fallDeathFps : 0f;
+    public bool HasSpikeDeathAnimation => HasFrames(spikeDeathFrames);
+
+    // Segundos de la animación de muerte para esa causa, o -1 si no tiene animación (la usa PlayerRespawn)
+    public float DeathAnimationDuration(DeathCause cause)
+    {
+        if (cause == DeathCause.Fall && HasFallDeathAnimation) return FallDeathDuration;
+        if (cause == DeathCause.Spikes && HasSpikeDeathAnimation) return (spikeDeathFrames.Length - 1) / spikeDeathFps;
+        return -1f;
+    }
 
     private void Awake()
     {
@@ -202,7 +219,17 @@ public class PlayerAnimator : MonoBehaviour
     private void HandleDied()
     {
         if (respawn.LastDeathCause == DeathCause.Fall && HasFallDeathAnimation)
+        {
+            deathFrames = fallDeathFrames;
+            deathFps = fallDeathFps;
             deathTimer = 0f;
+        }
+        else if (respawn.LastDeathCause == DeathCause.Spikes && HasSpikeDeathAnimation)
+        {
+            deathFrames = spikeDeathFrames;
+            deathFps = spikeDeathFps;
+            deathTimer = 0f;
+        }
     }
 
     // Al reaparecer vuelve todo a empezar (quieto, despierto)
@@ -218,13 +245,13 @@ public class PlayerAnimator : MonoBehaviour
         frameIndex = 0;
     }
 
-    // Muerte por caída: una vez y se queda en el último (el esqueleto).
+    // Muerte por caída o por pinchos: una vez y se queda en el último (el esqueleto / el humo).
     // Mantiene hacia dónde miraba; los dibujos miran a la derecha.
     private void UpdateFallDeath(float dt)
     {
         deathTimer += dt;
-        int index = Mathf.Min((int)(deathTimer * fallDeathFps), fallDeathFrames.Length - 1);
-        spriteRenderer.sprite = fallDeathFrames[index];
+        int index = Mathf.Min((int)(deathTimer * deathFps), deathFrames.Length - 1);
+        spriteRenderer.sprite = deathFrames[index];
         spriteRenderer.flipX = controller.FacingDirection < 0;
         if (canScaleVisual) spriteRenderer.transform.localScale = baseVisualScale;
     }
@@ -362,8 +389,7 @@ public class PlayerAnimator : MonoBehaviour
             sprite = BreatheSprite();
 
         // Resto de estados (pared sin dibujos...): sprite fijo
-        if (sprite == null)
-            sprite = idleSprite != null ? idleSprite : (HasFrames(walkFrames) ? walkFrames[0] : null);
+        if (sprite == null) sprite = DefaultSprite();
 
         if (sprite != null) spriteRenderer.sprite = sprite;
 
@@ -425,18 +451,16 @@ public class PlayerAnimator : MonoBehaviour
         {
             ledgeAnimTimer += dt;
             sprite = null;
+            int firstGrab = LedgeGrabFirstIndex();
             if (HasFrames(ledgeGrabFrames))
             {
-                int first = ledgeFromGround ? 0 : Mathf.Clamp(ledgeGrabFromAirFirstFrame - 1, 0, ledgeGrabFrames.Length - 1);
-                int index = first + (int)(ledgeAnimTimer * ledgeGrabFps);
+                int index = firstGrab + (int)(ledgeAnimTimer * ledgeGrabFps);
                 if (index < ledgeGrabFrames.Length) sprite = ledgeGrabFrames[index];
                 else if (!HasFrames(ledgeHangFrames)) sprite = ledgeGrabFrames[ledgeGrabFrames.Length - 1];
             }
             if (sprite == null)
             {
-                float grabTime = HasFrames(ledgeGrabFrames)
-                    ? (ledgeGrabFrames.Length - (ledgeFromGround ? 0 : Mathf.Clamp(ledgeGrabFromAirFirstFrame - 1, 0, ledgeGrabFrames.Length - 1))) / ledgeGrabFps
-                    : 0f;
+                float grabTime = HasFrames(ledgeGrabFrames) ? (ledgeGrabFrames.Length - firstGrab) / ledgeGrabFps : 0f;
                 int h = (int)(Mathf.Max(0f, ledgeAnimTimer - grabTime) * ledgeHangFps) % ledgeHangFrames.Length;
                 sprite = ledgeHangFrames[h];
             }
@@ -463,8 +487,7 @@ public class PlayerAnimator : MonoBehaviour
             sprite = landSprite;
         }
 
-        if (sprite == null)
-            sprite = idleSprite != null ? idleSprite : (HasFrames(walkFrames) ? walkFrames[0] : null);
+        if (sprite == null) sprite = DefaultSprite();
         if (sprite != null) spriteRenderer.sprite = sprite;
 
         if (canScaleVisual)
@@ -590,6 +613,13 @@ public class PlayerAnimator : MonoBehaviour
     }
 
     private static bool HasFrames(Sprite[] frames) => frames != null && frames.Length > 0;
+
+    // Sprite de quieto: idleSprite o, si no hay, el primero de caminar
+    private Sprite DefaultSprite() => idleSprite != null ? idleSprite : (HasFrames(walkFrames) ? walkFrames[0] : null);
+
+    // Primer dibujo de agarrarse al borde: desde el aire se saltan los de resbalar en el suelo
+    private int LedgeGrabFirstIndex() =>
+        ledgeFromGround || !HasFrames(ledgeGrabFrames) ? 0 : Mathf.Clamp(ledgeGrabFromAirFirstFrame - 1, 0, ledgeGrabFrames.Length - 1);
 
     // ¿Es uno de los dibujos del salto normal?
     private bool IsJumpSprite(Sprite s)

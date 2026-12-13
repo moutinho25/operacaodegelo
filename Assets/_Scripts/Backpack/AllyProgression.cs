@@ -18,13 +18,22 @@ public class AllyProgression : MonoBehaviour
     [Min(0f)] public float jumpBonusPerAlly = 0.01f;
 
     [Header("Límites")]
-    [Tooltip("Número máximo de aliados que cuentan para la progresión (a partir de ahí no suman más).")]
-    [Min(0)] public int maxAlliesCounted = 10;
+    [Tooltip("Número máximo de aliados que cuentan para la progresión (a partir de ahí no suman más). " +
+             "14 = todos los de la mochila (7 especies × 2). Con este número la barra de resistencia se ve llena del todo.")]
+    // (13/12) Antes se llamaba "maxAlliesCounted" (valía 10 en la escena). Con el nombre nuevo la escena toma el 14 sin tener que recargarla.
+    [Min(0)] public int maxAllies = 14;
     [Tooltip("Velocidad mínima de deslizamiento, por muchos aliados que haya.")]
     [Min(0f)] public float minWallSlideSpeed = 0.5f;
 
     [Header("Estado actual (solo lectura)")]
     [SerializeField] private int countedAllies;
+
+    // Estamina máxima con todos los aliados (maxAllies). La barra de resistencia se mide contra esto,
+    // así al empezar no está llena y se va llenando con cada pingüino rescatado.
+    public float MaxPossibleStamina => baseMaxStamina + staminaPerAlly * maxAllies;
+    // Estamina máxima sin ningún aliado
+    public float BaseMaxStamina => baseMaxStamina;
+    public int CountedAllies => countedAllies;
 
     private Backpack backpack;
     private PlayerController player;
@@ -79,7 +88,7 @@ public class AllyProgression : MonoBehaviour
         foreach (PenguinData penguin in backpack.Penguins)
             if (penguin.CountsAsAlly) allies++;
 
-        countedAllies = Mathf.Min(allies, maxAlliesCounted);
+        countedAllies = Mathf.Min(allies, maxAllies);
 
         stamina.MaxStamina = baseMaxStamina + staminaPerAlly * countedAllies;
 

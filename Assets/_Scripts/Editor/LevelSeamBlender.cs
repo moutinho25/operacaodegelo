@@ -98,7 +98,7 @@ public static class LevelSeamBlender
 
         // ---------- 4. Orden de dibujo de las piezas en la escena ----------
         int ordered = 0;
-        foreach (SpriteRenderer sr in Object.FindObjectsByType<SpriteRenderer>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        foreach (SpriteRenderer sr in Object.FindObjectsByType<SpriteRenderer>(FindObjectsInactive.Include))
         {
             if (sr.sprite == null) continue;
             string spritePath = AssetDatabase.GetAssetPath(sr.sprite);

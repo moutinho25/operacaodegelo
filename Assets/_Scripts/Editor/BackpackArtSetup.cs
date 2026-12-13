@@ -131,7 +131,7 @@ public static class BackpackArtSetup
 
     // Coloca un RectTransform hijo del panel en un punto del dibujo (píxeles desde arriba a la izquierda de 1920x1080).
     // Usa anclas en el centro; la resolución de referencia del Canvas es 1920x1080.
-    private static void Place(RectTransform rect, Vector2 pixelCenter, Vector2 size)
+    internal static void Place(RectTransform rect, Vector2 pixelCenter, Vector2 size)
     {
         Undo.RecordObject(rect, "Mochila");
         rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);

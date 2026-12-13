@@ -17,7 +17,7 @@ public static class ScenarioArt2Setup
     // Misma escala que el Escenario 1: 1080 píxeles del dibujo = una pantalla de alto.
     const float PixelsPerScreen = 1080f;
 
-    // Orden de dibujo (el pingüino está en 0, su sombra en -4)
+    // Orden de dibujo (el pingüino está en 0, su sombra en -3)
     const int PlayableOrder = -5;
     const int ForegroundOrder = 10;
 
@@ -57,7 +57,7 @@ public static class ScenarioArt2Setup
         }
 
         // ---------- 1. Tamaño: igual que el Escenario 1 ----------
-        float pixelsPerUnit = PixelsPerScreen / (2f * GetCameraSize());
+        float pixelsPerUnit = PixelsPerScreen / (2f * DegeloEditorUtils.GetCameraSize());
 
         Sprite playable = ImportSprite($"{folder}/Escenario{number}_Jugable.png", pixelsPerUnit, title);
         Sprite foreground = ImportSprite($"{folder}/Escenario{number}_Frente.png", pixelsPerUnit, title);
@@ -69,11 +69,11 @@ public static class ScenarioArt2Setup
 
         GameObject root = new GameObject(rootName);
         Undo.RegisterCreatedObjectUndo(root, $"Colocar {title}");
-        UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(root, first.scene);
+        DegeloEditorUtils.MoveToSceneOf(root, first);
         root.transform.position = new Vector3(area.center.x, area.center.y, 0f);
 
-        CreateLayer(root.transform, "Plano jogável", playable, PlayableOrder);
-        GameObject front = CreateLayer(root.transform, "1º plano (frente)", foreground, ForegroundOrder);
+        DegeloEditorUtils.CreateSpriteLayer(root.transform, "Plano jogável", playable, PlayableOrder);
+        GameObject front = DegeloEditorUtils.CreateSpriteLayer(root.transform, "1º plano (frente)", foreground, ForegroundOrder);
         ParallaxLayer parallax = front.AddComponent<ParallaxLayer>();
         // En el Escenario 3 las siluetas negras tocan la pared de hielo de la derecha: con parallax se separarían
         parallax.factor = number == 3 ? Vector2.zero : ForegroundParallax;
@@ -195,26 +195,6 @@ public static class ScenarioArt2Setup
                 go.layer = solidLayer;
             }
         }
-    }
-
-    // Zoom de la cámara del juego (CameraFollow.cameraSize manda sobre el Size de la cámara)
-    private static float GetCameraSize()
-    {
-        CameraFollow follow = Object.FindAnyObjectByType<CameraFollow>(FindObjectsInactive.Include);
-        if (follow != null) return follow.cameraSize;
-        if (Camera.main != null && Camera.main.orthographic) return Camera.main.orthographicSize;
-        return 3f;
-    }
-
-    private static GameObject CreateLayer(Transform parent, string name, Sprite sprite, int order)
-    {
-        GameObject go = new GameObject(name);
-        Undo.RegisterCreatedObjectUndo(go, "Crear capa");
-        go.transform.SetParent(parent, false);
-        SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
-        sr.sprite = sprite;
-        sr.sortingOrder = order;
-        return go;
     }
 
     // Configura una imagen como sprite con el pivote en el centro

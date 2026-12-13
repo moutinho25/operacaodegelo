@@ -46,9 +46,9 @@ public static class HudSetup
         // ---------- 2. Canvas y barras greybox ----------
         HeatBar oldHeat = null;
         StaminaBar oldStamina = null;
-        foreach (HeatBar b in Object.FindObjectsByType<HeatBar>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        foreach (HeatBar b in Object.FindObjectsByType<HeatBar>(FindObjectsInactive.Include))
             if (b.transform.parent == null || b.transform.parent.name != RootName) oldHeat = b;
-        foreach (StaminaBar b in Object.FindObjectsByType<StaminaBar>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        foreach (StaminaBar b in Object.FindObjectsByType<StaminaBar>(FindObjectsInactive.Include))
             if (b.transform.parent == null || b.transform.parent.name != RootName) oldStamina = b;
 
         Canvas canvas = oldHeat != null ? oldHeat.GetComponentInParent<Canvas>(true) : null;

@@ -49,7 +49,12 @@ public class PenguinPickup : MonoBehaviour
             Debug.LogWarning("PenguinPickup: el Collider2D debe tener 'Is Trigger' marcado.", this);
     }
 
-    private void OnTriggerEnter2D(Collider2D other)
+    private void OnTriggerEnter2D(Collider2D other) => TryRescue(other);
+
+    // Si su especie estaba llena, se rescata en cuanto haya sitio (p. ej. tras purgar) sin tener que salir y volver a entrar
+    private void OnTriggerStay2D(Collider2D other) => TryRescue(other);
+
+    private void TryRescue(Collider2D other)
     {
         Backpack backpack = other.GetComponentInParent<Backpack>();
         if (backpack == null) return;
@@ -57,10 +62,13 @@ public class PenguinPickup : MonoBehaviour
         PlayerRespawn respawn = backpack.GetComponent<PlayerRespawn>();
         if (respawn != null && respawn.IsDead) return;
 
+        // Ya hay 2 de su especie en la mochila (Backpack.maxPerSpecies): se queda donde está
         if (rescuedPenguin == null)
+        {
             rescuedPenguin = backpack.AddPenguin(species, infiltratorMode);
-        else
-            backpack.AddPenguin(rescuedPenguin);
+            if (rescuedPenguin == null) return;
+        }
+        else if (!backpack.AddPenguin(rescuedPenguin)) return;
         onRescued.Invoke();
 
         if (respawnIfLost)

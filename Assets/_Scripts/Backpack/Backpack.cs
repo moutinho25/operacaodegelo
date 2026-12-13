@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -7,6 +7,11 @@ using UnityEngine;
 // Al reaparecer tras morir pierde una parte de los pingüinos (PlayerRespawn.penguinLossOnDeath).
 public class Backpack : MonoBehaviour
 {
+    [Header("Límite")]
+    [Tooltip("Máximo de pingüinos de cada especie en la mochila (el dibujo de la mochila tiene sitio para 2 de cada una). " +
+             "Con la especie llena, el pingüino no se puede rescatar y se queda en su sitio. 0 = sin límite.")]
+    [Min(0)] public int maxPerSpecies = 2;
+
     [Header("Estado actual (solo lectura)")]
     [SerializeField] private List<PenguinData> penguins = new List<PenguinData>();
 
@@ -21,6 +26,8 @@ public class Backpack : MonoBehaviour
 
     public IReadOnlyList<PenguinData> Penguins => penguins;
     public int Count => penguins.Count;
+    // Próximo identificador (lo guarda LevelTransition al cambiar de nivel)
+    public int NextId => nextId;
 
     private PlayerRespawn respawn;
     private InfiltratorRules infiltratorRules;
@@ -42,10 +49,24 @@ public class Backpack : MonoBehaviour
         if (respawn != null) respawn.OnRespawned -= LosePenguinsOnDeath;
     }
 
+    // Cuántos pingüinos de una especie hay en la mochila
+    public int CountOf(PenguinSpecies species)
+    {
+        int count = 0;
+        foreach (PenguinData penguin in penguins)
+            if (penguin.Species == species) count++;
+        return count;
+    }
+
+    // ¿Cabe otro pingüino de esta especie?
+    public bool HasRoomFor(PenguinSpecies species) => maxPerSpecies <= 0 || CountOf(species) < maxPerSpecies;
+
     // Mete un pingüino nuevo en la mochila, le da un identificador único
-    // y decide si es infiltrado (InfiltratorRules)
+    // y decide si es infiltrado (InfiltratorRules). Devuelve null si su especie ya está llena.
     public PenguinData AddPenguin(PenguinSpecies species, InfiltratorMode mode = InfiltratorMode.Random)
     {
+        if (!HasRoomFor(species)) return null;
+
         PenguinData penguin = new PenguinData(nextId, species);
         nextId++;
 
@@ -55,13 +76,29 @@ public class Backpack : MonoBehaviour
         return penguin;
     }
 
-    // Mete un pingüino que ya existía (por ejemplo, uno perdido al morir y rescatado otra vez)
-    public void AddPenguin(PenguinData penguin)
+    // Mete un pingüino que ya existía (por ejemplo, uno perdido al morir y rescatado otra vez).
+    // Devuelve false si su especie ya está llena.
+    public bool AddPenguin(PenguinData penguin)
     {
-        if (penguins.Contains(penguin)) return;
+        if (penguins.Contains(penguin)) return true;
+        if (!HasRoomFor(penguin.Species)) return false;
 
         penguins.Add(penguin);
         OnPenguinAdded?.Invoke(penguin);
+        OnChanged?.Invoke();
+        return true;
+    }
+
+    // Al empezar un nivel nuevo (LevelTransition): mete los pingüinos que traía del nivel anterior
+    public void RestoreFrom(List<PenguinData> carried, int carriedNextId)
+    {
+        foreach (PenguinData penguin in carried)
+        {
+            if (penguins.Contains(penguin)) continue;
+            penguins.Add(penguin);
+            OnPenguinAdded?.Invoke(penguin);
+        }
+        nextId = Mathf.Max(nextId, carriedNextId);
         OnChanged?.Invoke();
     }
 

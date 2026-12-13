@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
@@ -7,8 +8,10 @@ using UnityEngine.UI;
 
 // Ventana de la mochila (sección 7 del documento de diseño).
 // Se abre y se cierra con una tecla, pausa el juego y muestra a todos los pingüinos.
-// Greybox: cada pingüino es un cuadrado del color de su especie; si la especie tiene sprite, se usa el sprite.
-// Al pulsar un pingüino se selecciona (en el paso 5 abrirá la ventana de inspección).
+// Cada pingüino sale dibujado en su sitio sobre las rocas (SpeciesVisual.slots), con el dibujo de su especie:
+// el mismo pingüino que se rescató. Las especies sin huecos salen en la rejilla como un cuadrado de su color.
+// Al pulsar un pingüino se selecciona y se avisa a la ventana de inspección (PenguinInspectionUI).
+// Detrás se ve el juego desenfocado (captura de pantalla al abrir).
 public class BackpackUI : MonoBehaviour
 {
     [Serializable]
@@ -18,8 +21,11 @@ public class BackpackUI : MonoBehaviour
         [Tooltip("Nombre visible de la especie (pt-PT).")]
         public string displayName;
         public Color color = Color.white;
-        [Tooltip("Sprite opcional. Si está vacío, se usa un cuadrado del color indicado.")]
+        [Tooltip("Sprite opcional para la rejilla. Si está vacío, se usa un cuadrado del color indicado.")]
         public Sprite sprite;
+        [Tooltip("Pingüinos dibujados sobre las rocas de la mochila (uno por hueco, normalmente 2). Se enseñan tantos como pingüinos " +
+                 "de esta especie haya en la mochila. Vacío = esta especie sale en la rejilla. Lo rellena Degelo → Montar pingüinos de la mochila.")]
+        public Image[] slots;
 
         public SpeciesVisual(PenguinSpecies species, string displayName, Color color)
         {
@@ -59,6 +65,9 @@ public class BackpackUI : MonoBehaviour
         new SpeciesVisual(PenguinSpecies.Macaroni, "Macaroni", new Color(1f, 0.8f, 0.2f)),
         new SpeciesVisual(PenguinSpecies.Gentoo, "Papua", new Color(1f, 0.5f, 0.3f)),
         new SpeciesVisual(PenguinSpecies.Emperor, "Imperador", new Color(0.95f, 0.65f, 0.1f)),
+        new SpeciesVisual(PenguinSpecies.King, "Rei", new Color(0.98f, 0.75f, 0.35f)),
+        new SpeciesVisual(PenguinSpecies.Magellanic, "Magalhães", new Color(0.75f, 0.75f, 0.8f)),
+        new SpeciesVisual(PenguinSpecies.Rockhopper, "Saltador-da-rocha", new Color(1f, 0.9f, 0.4f)),
     };
 
     [Header("Aspecto de cada pingüino")]
@@ -87,7 +96,8 @@ public class BackpackUI : MonoBehaviour
 
     private InputAction toggleAction;
     private PenguinData selected;
-    private readonly Dictionary<PenguinData, Outline> entries = new Dictionary<PenguinData, Outline>();
+    private readonly Dictionary<PenguinData, Outline> entries = new Dictionary<PenguinData, Outline>();   // borde de selección de cada pingüino
+    private readonly List<GameObject> gridEntries = new List<GameObject>();                              // cuadrados creados en la rejilla
     private float timeScaleBeforeOpen = 1f;
     private RawImage blurImage;
     private RenderTexture blurTexture;
@@ -163,7 +173,7 @@ public class BackpackUI : MonoBehaviour
     }
 
     // Captura la pantalla (todavía sin la mochila) al final del fotograma, la desenfoca y la pone detrás
-    private System.Collections.IEnumerator OpenWithBlur()
+    private IEnumerator OpenWithBlur()
     {
         yield return new WaitForEndOfFrame();   // funciona aunque el juego esté en pausa
         openRoutine = null;
@@ -257,13 +267,13 @@ public class BackpackUI : MonoBehaviour
 
         if (!IsOpen) return;
 
-        bool selectedRemoved = selected != null && !Contains(selected);
+        bool selectedRemoved = selected != null && !ContainsPenguin(selected);
         if (selectedRemoved) selected = null;
         Rebuild();
         if (selectedRemoved) OnPenguinSelected?.Invoke(null);
     }
 
-    private bool Contains(PenguinData penguin)
+    private bool ContainsPenguin(PenguinData penguin)
     {
         foreach (PenguinData p in backpack.Penguins)
             if (p == penguin) return true;
@@ -276,18 +286,55 @@ public class BackpackUI : MonoBehaviour
             counterLabel.text = string.Format(counterFormat, backpack.Count);
     }
 
-    // Borra los pingüinos dibujados y los vuelve a crear desde los datos de la mochila
+    // Vuelve a colocar los pingüinos a partir de los datos de la mochila:
+    // en los huecos de su especie si los tiene; si no (o si no quedan huecos), en la rejilla
     private void Rebuild()
     {
-        foreach (Outline outline in entries.Values)
-            Destroy(outline.gameObject);
+        foreach (GameObject created in gridEntries)
+            Destroy(created);
+        gridEntries.Clear();
         entries.Clear();
 
-        if (grid != null)
-            foreach (PenguinData penguin in backpack.Penguins)
+        foreach (SpeciesVisual visual in speciesVisuals)
+            if (visual.slots != null)
+                foreach (Image slot in visual.slots)
+                    if (slot != null) slot.gameObject.SetActive(false);
+
+        foreach (PenguinData penguin in backpack.Penguins)
+        {
+            if (!TryShowInSlot(penguin) && grid != null)
                 CreateEntry(penguin);
+        }
 
         RefreshSelection();
+    }
+
+    // Enseña al pingüino en el primer hueco libre de su especie
+    private bool TryShowInSlot(PenguinData penguin)
+    {
+        SpeciesVisual visual = GetVisual(penguin.Species);
+        if (visual == null || visual.slots == null) return false;
+
+        foreach (Image slot in visual.slots)
+        {
+            if (slot == null || slot.gameObject.activeSelf) continue;
+            slot.gameObject.SetActive(true);
+
+            Button button = slot.GetComponent<Button>();
+            if (button == null) button = slot.gameObject.AddComponent<Button>();
+            button.onClick.RemoveAllListeners();
+            button.onClick.AddListener(() => Select(penguin));
+
+            Outline outline = slot.GetComponent<Outline>();
+            if (outline == null) outline = slot.gameObject.AddComponent<Outline>();
+            outline.effectColor = selectedOutlineColor;
+            outline.effectDistance = new Vector2(4f, 4f);
+            outline.enabled = false;
+
+            entries.Add(penguin, outline);
+            return true;
+        }
+        return false;
     }
 
     // Crea por código un cuadrado (botón) con el nombre del pingüino encima
@@ -321,7 +368,7 @@ public class BackpackUI : MonoBehaviour
         nameObject.transform.SetParent(entry.transform, false);
 
         TextMeshProUGUI nameText = nameObject.GetComponent<TextMeshProUGUI>();
-        nameText.text = string.Format(penguinNameFormat, penguin.Id);
+        nameText.text = GetPenguinName(penguin);
         nameText.fontSize = nameFontSize;
         nameText.color = nameColor;
         nameText.alignment = TextAlignmentOptions.Center;
@@ -334,6 +381,7 @@ public class BackpackUI : MonoBehaviour
         nameRect.offsetMax = Vector2.zero;
 
         entries.Add(penguin, outline);
+        gridEntries.Add(entry);
     }
 
     private void Select(PenguinData penguin)

@@ -1,8 +1,13 @@
+using System.Collections;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
 // Barra de estamina física ("Resistência"). Solo lee los datos de PhysicalStamina; no cambia nada del juego.
+// Se mide contra la estamina con TODOS los pingüinos (AllyProgression.MaxPossibleStamina): sin pingüinos se ve
+// a un cuarto (fillWithoutAllies), cada pingüino rescatado la sube un poco y con los 14 está llena del todo.
+// La primera vez que se rescata un pingüino, el HUD hace zoom sobre el anillo y enseña despacio cómo sube;
+// en los demás rescates solo crece un poco en su sitio.
 // Aviso de contagio (sección 6): morado y parpadeando mientras Contagion.ShowWarning.
 // Dos formas de uso:
 //  - Greybox: relleno rectangular cuyo ancho se ajusta.
@@ -20,6 +25,46 @@ public class StaminaBar : MonoBehaviour
     public TMP_Text label;
     [Tooltip("Contagio del jugador (opcional). Mientras haya infiltrados desenmascarados drenando, la barra se pone morada y parpadea.")]
     public Contagion contagion;
+
+    [Header("Medida de la barra")]
+    [Tooltip("Marcado: la barra se mide contra la estamina con TODOS los pingüinos (al empezar no está llena; con los 14, llena). " +
+             "Desmarcado: contra la estamina máxima actual (siempre llena al descansar).")]
+    public bool measureAgainstAllAllies = true;
+    [Tooltip("Progresión por aliados del Jugador. Vacío = se busca junto a la estamina.")]
+    public AllyProgression allyProgression;
+    [Tooltip("Cuánto se ve lleno el anillo con la estamina llena y SIN pingüinos (0,25 = un cuarto). Con los 14, lleno del todo. " +
+             "Solo es visual: cada pingüino suma lo mismo al anillo. 0 = proporción real.")]
+    [Range(0f, 1f)] public float fillWithoutAllies = 0.25f;
+
+    [Header("Zoom al rescatar el primer pingüino")]
+    public bool zoomOnFirstRescue = true;
+    [Tooltip("Lo que se agranda. Vacío = el HUD entero (el padre de esta barra).")]
+    public RectTransform zoomRoot;
+    [Tooltip("Cuánto se agranda.")]
+    [Min(1f)] public float zoomScale = 2.5f;
+    [Tooltip("Dónde queda el anillo durante el zoom, en fracción de la pantalla (0,5 / 0,5 = el centro).")]
+    public Vector2 zoomScreenPoint = new Vector2(0.5f, 0.55f);
+    [Tooltip("Segundos que tarda en acercarse.")]
+    [Min(0.01f)] public float zoomInTime = 0.4f;
+    [Tooltip("Segundos que tarda el relleno en subir mientras se ve de cerca.")]
+    [Min(0.1f)] public float slowFillTime = 1.5f;
+    [Tooltip("Segundos que se queda de cerca después de subir.")]
+    [Min(0f)] public float holdTime = 0.5f;
+    [Tooltip("Segundos que tarda en volver a su sitio.")]
+    [Min(0.01f)] public float zoomOutTime = 0.4f;
+    [Tooltip("El jugador no se puede mover mientras dura el zoom.")]
+    public bool lockPlayerDuringZoom = true;
+
+    [Header("Zoom pequeño en los demás rescates")]
+    [Tooltip("Del segundo pingüino en adelante, el HUD crece un poco en su sitio mientras sube el anillo (sin parar al jugador).")]
+    public bool smallZoomOnRescue = true;
+    [Tooltip("Cuánto crece (1,25 = un 25 % más grande).")]
+    [Min(1f)] public float smallZoomScale = 1.25f;
+    [Min(0.01f)] public float smallZoomInTime = 0.2f;
+    [Tooltip("Segundos que tarda el relleno en subir.")]
+    [Min(0.1f)] public float smallFillTime = 0.8f;
+    [Min(0f)] public float smallHoldTime = 0.15f;
+    [Min(0.01f)] public float smallZoomOutTime = 0.25f;
 
     [Header("Texto (pt-PT)")]
     public string labelText = "Resistência";
@@ -46,6 +91,12 @@ public class StaminaBar : MonoBehaviour
     private int shownMax = -1;
     private bool filledMode;
 
+    private Backpack backpack;
+    private bool zoomDone;                // el zoom solo se hace la primera vez
+    private Coroutine zoomRoutine;
+    private RectTransform zoomingRoot;    // lo que se está agrandando (para dejarlo en su sitio si se corta)
+    private Vector3 zoomBasePosition, zoomBaseScale;
+
     public void SetInfectionWarning(bool active)
     {
         infectionWarning = active;
@@ -53,52 +104,67 @@ public class StaminaBar : MonoBehaviour
 
     private void Awake()
     {
-        // El relleno debe ser HIJO del fondo; si no, se estiraría por toda la pantalla
-        if (fillImage != null && fillImage.transform.parent != transform)
-        {
-            Debug.LogError($"StaminaBar: 'Fill Image' debe ser una imagen HIJA de '{name}' (el Relleno), no el fondo ni otra barra.", this);
-            fillImage = null;
-        }
+        filledMode = FillAnimation.PrepareFill(this, ref fillImage, out fillRect);
+    }
 
-        filledMode = fillImage != null && fillImage.type == Image.Type.Filled;
-        if (fillImage != null && !filledMode)
-        {
-            // El relleno se ancla a la izquierda del fondo y su ancho se controla con anchorMax.x
-            fillRect = fillImage.rectTransform;
-            fillRect.anchorMin = Vector2.zero;
-            fillRect.anchorMax = Vector2.one;
-            fillRect.offsetMin = Vector2.zero;
-            fillRect.offsetMax = Vector2.zero;
-        }
+    private void Start()
+    {
+        if (stamina == null) return;
+        if (allyProgression == null) allyProgression = stamina.GetComponent<AllyProgression>();
+        backpack = stamina.GetComponent<Backpack>();
+        if (backpack != null) backpack.OnPenguinAdded += HandlePenguinAdded;
+    }
+
+    private void OnDestroy()
+    {
+        if (backpack != null) backpack.OnPenguinAdded -= HandlePenguinAdded;
+    }
+
+    private void OnDisable()
+    {
+        StopZoom();
     }
 
     private void LateUpdate()
     {
         if (stamina == null || fillImage == null) return;
 
-        float t = Mathf.Clamp01(stamina.Normalized);
+        float t = Fraction();
+        Color color = GetFillColor();
         if (filledMode)
         {
-            fillAnimation.Apply(fillImage, t, GetFillColor());
+            fillAnimation.Apply(fillImage, t, color);
         }
         else
         {
             fillRect.anchorMax = new Vector2(t, 1f);
-            fillImage.color = GetFillColor();
+            fillImage.color = color;
         }
         UpdateLabel();
     }
 
+    // Parte llena de la barra (0..1)
+    private float Fraction()
+    {
+        float current = stamina.CurrentStamina;
+        if (!measureAgainstAllAllies || allyProgression == null)
+            return Mathf.Clamp01(current / stamina.MaxStamina);
+
+        float baseMax = allyProgression.BaseMaxStamina;
+        float fullMax = Mathf.Max(allyProgression.MaxPossibleStamina, stamina.MaxStamina);
+        if (fillWithoutAllies <= 0f || baseMax <= 0f || fullMax <= baseMax)
+            return Mathf.Clamp01(current / fullMax);
+
+        // Hasta la estamina base, el anillo va de 0 a fillWithoutAllies; lo que dan los pingüinos llena el resto
+        if (current <= baseMax) return fillWithoutAllies * current / baseMax;
+        return Mathf.Clamp01(fillWithoutAllies + (1f - fillWithoutAllies) * (current - baseMax) / (fullMax - baseMax));
+    }
+
     private Color GetFillColor()
     {
+        // Sigue parpadeando aunque el juego esté en pausa (mochila abierta)
         if (infectionWarning || (contagion != null && contagion.ShowWarning))
-        {
-            // unscaledTime: sigue parpadeando aunque el juego esté en pausa (mochila abierta)
-            float wave = (Mathf.Sin(Time.unscaledTime * blinkSpeed * 2f * Mathf.PI) + 1f) * 0.5f;
-            Color c = infectionColor;
-            c.a = Mathf.Lerp(blinkMinAlpha, 1f, wave);
-            return c;
-        }
+            return FillAnimation.Blink(infectionColor, blinkSpeed, blinkMinAlpha);
 
         return stamina.IsExhausted ? exhaustedColor : normalColor;
     }
@@ -115,5 +181,101 @@ public class StaminaBar : MonoBehaviour
         shownCurrent = current;
         shownMax = max;
         label.text = showNumbers ? $"{labelText} {current}/{max}" : labelText;
+    }
+
+    // ---------- Zoom al rescatar el primer pingüino ----------
+
+    private void HandlePenguinAdded(PenguinData penguin)
+    {
+        if (!filledMode || !isActiveAndEnabled || zoomRoutine != null) return;
+
+        if (!zoomDone)
+        {
+            if (!zoomOnFirstRescue) return;
+            zoomDone = true;
+            zoomRoutine = StartCoroutine(RescueZoom(zoomScale, true, zoomInTime, slowFillTime, holdTime, zoomOutTime, lockPlayerDuringZoom));
+        }
+        else if (smallZoomOnRescue)
+        {
+            zoomRoutine = StartCoroutine(RescueZoom(smallZoomScale, false, smallZoomInTime, smallFillTime, smallHoldTime, smallZoomOutTime, false));
+        }
+    }
+
+    // toCenter: el anillo se lleva a zoomScreenPoint (primer rescate); si no, el HUD crece desde su esquina
+    private IEnumerator RescueZoom(float scale, bool toCenter, float inTime, float fillTime, float hold, float outTime, bool lockPlayer)
+    {
+        RectTransform root = zoomRoot != null ? zoomRoot : transform.parent as RectTransform;
+        Canvas canvas = root != null ? root.GetComponentInParent<Canvas>() : null;
+        if (canvas == null) { zoomRoutine = null; yield break; }
+
+        zoomingRoot = root;
+        zoomBasePosition = root.position;
+        zoomBaseScale = root.localScale;
+
+        // Al agrandar el HUD desde su pivote, el centro del anillo (c) va a parar a base + (c − base) × zoom.
+        // Se mueve el HUD para que ese punto caiga donde toca (el centro de la pantalla, o donde ya estaba).
+        RectTransform ring = (RectTransform)transform;
+        Vector3 ringCenter = ring.TransformPoint(ring.rect.center);
+        Vector3 target = ringCenter;
+        if (toCenter)
+        {
+            RectTransform canvasRect = (RectTransform)canvas.rootCanvas.transform;
+            Rect cr = canvasRect.rect;
+            target = canvasRect.TransformPoint(new Vector2(cr.xMin + cr.width * zoomScreenPoint.x, cr.yMin + cr.height * zoomScreenPoint.y));
+        }
+        // Zoom pequeño: crece desde su pivote (la esquina de arriba a la izquierda del HUD), así no se sale de la pantalla
+        Vector3 zoomPosition = toCenter ? target - (ringCenter - zoomBasePosition) * scale : zoomBasePosition;
+
+        if (lockPlayer)
+        {
+            PlayerController player = stamina.GetComponent<PlayerController>();
+            if (player != null) player.LockMovement(inTime + fillTime + hold + outTime);
+        }
+
+        // 1. Se acerca con el relleno quieto (aún enseña lo que había antes del rescate)
+        fillAnimation.speedOverride = 0f;
+        yield return MoveRoot(root, zoomBasePosition, zoomPosition, 1f, scale, inTime);
+
+        // 2. El relleno sube despacio hasta su valor nuevo
+        float delta = Mathf.Abs(Fraction() - fillAnimation.Shown);
+        fillAnimation.speedOverride = Mathf.Max(0.0001f, delta / fillTime);
+        yield return new WaitForSecondsRealtime(fillTime + hold);
+        fillAnimation.speedOverride = -1f;
+
+        // 3. Vuelve a su sitio
+        yield return MoveRoot(root, zoomPosition, zoomBasePosition, scale, 1f, outTime);
+
+        root.position = zoomBasePosition;
+        root.localScale = zoomBaseScale;
+        zoomingRoot = null;
+        zoomRoutine = null;
+    }
+
+    // Mueve y escala con suavidad (tiempo real: también con la mochila abierta)
+    private IEnumerator MoveRoot(RectTransform root, Vector3 from, Vector3 to, float scaleFrom, float scaleTo, float duration)
+    {
+        for (float t = 0f; t < duration; t += Time.unscaledDeltaTime)
+        {
+            float s = Mathf.SmoothStep(0f, 1f, t / duration);
+            root.position = Vector3.Lerp(from, to, s);
+            root.localScale = zoomBaseScale * Mathf.Lerp(scaleFrom, scaleTo, s);
+            yield return null;
+        }
+        root.position = to;
+        root.localScale = zoomBaseScale * scaleTo;
+    }
+
+    // Si se corta a medias (barra desactivada), el HUD vuelve a su sitio
+    private void StopZoom()
+    {
+        if (zoomRoutine != null) StopCoroutine(zoomRoutine);
+        zoomRoutine = null;
+        fillAnimation.speedOverride = -1f;
+        if (zoomingRoot != null)
+        {
+            zoomingRoot.position = zoomBasePosition;
+            zoomingRoot.localScale = zoomBaseScale;
+            zoomingRoot = null;
+        }
     }
 }

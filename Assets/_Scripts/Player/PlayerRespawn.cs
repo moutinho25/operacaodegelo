@@ -1,9 +1,9 @@
-using System;
+﻿using System;
 using System.Collections;
 using UnityEngine;
 
 // Causa de la muerte (para que la animación sepa qué enseñar)
-public enum DeathCause { Other, Fall }
+public enum DeathCause { Other, Fall, Spikes }
 
 // Muerte y reaparición del jugador (sección 10 del documento de diseño).
 // Muere si el calor llega a 0 o si cae desde demasiada altura sin frenar.
@@ -18,18 +18,20 @@ public class PlayerRespawn : MonoBehaviour
     [Header("Reaparición")]
     [Tooltip("Segundos entre la muerte y la reaparición.")]
     [Min(0f)] public float respawnDelay = 1f;
-    [Tooltip("Muerte por CAÍDA con animación: reaparece al llegar al último fotograma, más estos segundos extra (0 = justo al llegar).")]
+    [Tooltip("Muerte por CAÍDA o por PINCHOS con animación: reaparece al llegar al último fotograma, más estos segundos extra (0 = justo al llegar).")]
     [Min(0f)] public float fallDeathExtraDelay = 0f;
-    [Tooltip("Parte de los pingüinos de la mochila que se pierden al morir (0.25 = 25 %). La usará la mochila (paso 4).")]
+    [Tooltip("Parte de los pingüinos de la mochila que se pierden al morir (0.25 = 25 %). La usa la mochila (Backpack).")]
     [Range(0f, 1f)] public float penguinLossOnDeath = 0.25f;
     [Tooltip("Cámara que se recoloca al reaparecer. Si está vacío, se busca sola.")]
     public CameraFollow cameraFollow;
+    [Tooltip("Al morir: zoom al pingüino y reloj negro que tapa y destapa la pantalla (DeathScreenTransition, en la cámara).")]
+    public bool useDeathTransition = true;
 
     [Header("Estado actual (solo lectura)")]
     [SerializeField] private Checkpoint currentCheckpoint;
     [SerializeField] private bool isDead;
 
-    // Avisos para otros sistemas (la mochila quitará pingüinos en OnRespawned)
+    // Avisos para otros sistemas (la mochila quita pingüinos en OnRespawned)
     public event Action OnDied;
     public event Action OnRespawned;
     // Aviso al tocar suelo después de caer, con la altura caída (unidades). Lo usa la cámara para temblar.
@@ -39,14 +41,14 @@ public class PlayerRespawn : MonoBehaviour
     public Checkpoint CurrentCheckpoint => currentCheckpoint;
     public DeathCause LastDeathCause { get; private set; }
 
-    private PlayerAnimator playerAnimator;
-
     private PlayerController player;
     private Rigidbody2D rb;
     private HeatStamina heat;
     private PhysicalStamina stamina;
     private SpriteRenderer spriteRenderer;
+    private PlayerAnimator playerAnimator;
 
+    private DeathScreenTransition transition;
     private Vector2 startPosition;
     private float fallStartY;
 
@@ -63,7 +65,14 @@ public class PlayerRespawn : MonoBehaviour
         fallStartY = transform.position.y;
 
         if (cameraFollow == null)
-            cameraFollow = FindFirstObjectByType<CameraFollow>();
+            cameraFollow = FindAnyObjectByType<CameraFollow>();
+
+        // La transición de muerte va en la cámara; si no se ha puesto, se añade sola
+        if (useDeathTransition && cameraFollow != null)
+        {
+            transition = cameraFollow.GetComponent<DeathScreenTransition>();
+            if (transition == null) transition = cameraFollow.gameObject.AddComponent<DeathScreenTransition>();
+        }
     }
 
     private void OnEnable()
@@ -140,12 +149,23 @@ public class PlayerRespawn : MonoBehaviour
         isDead = true;
         LastDeathCause = cause;
 
-        // Muerte por caída con animación: el pingüino se queda a la vista para verla
-        bool animated = cause == DeathCause.Fall && playerAnimator != null && playerAnimator.HasFallDeathAnimation;
-        SetPlayerActive(false, keepVisible: animated);
+        // Muerte por caída o por pinchos con animación: el pingüino se queda a la vista para verla
+        float deathAnimDuration = playerAnimator != null ? playerAnimator.DeathAnimationDuration(cause) : -1f;
+        bool animated = deathAnimDuration >= 0f;
+        bool useTransition = useDeathTransition && transition != null && transition.isActiveAndEnabled;
+        // Con la transición, el pingüino se queda a la vista (quieto) para que se vea el zoom
+        SetPlayerActive(false, keepVisible: animated || useTransition);
         OnDied?.Invoke();
+        if (useTransition) transition.BeginZoom(transform);
 
-        yield return new WaitForSeconds(animated ? playerAnimator.FallDeathDuration + fallDeathExtraDelay : respawnDelay);
+        yield return new WaitForSeconds(animated ? deathAnimDuration + fallDeathExtraDelay : respawnDelay);
+
+        // Reloj: tapa la pantalla; con la pantalla negra se reaparece
+        if (useTransition)
+        {
+            yield return transition.Close();
+            transition.StopZoom();
+        }
 
         Vector2 spawn = currentCheckpoint != null ? currentCheckpoint.SpawnPosition : startPosition;
         transform.position = spawn;
@@ -163,6 +183,13 @@ public class PlayerRespawn : MonoBehaviour
 
         isDead = false;
         OnRespawned?.Invoke();
+
+        // Reloj: destapa la pantalla. Mientras tanto no se puede mover
+        if (useTransition)
+        {
+            player.LockMovement(transition.openTime);
+            yield return transition.Open();
+        }
     }
 
     // Congela y oculta al jugador mientras está muerto

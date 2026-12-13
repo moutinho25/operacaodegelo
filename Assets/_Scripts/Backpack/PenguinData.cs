@@ -9,7 +9,10 @@ public enum PenguinSpecies
     Chinstrap,  // Barbicha
     Macaroni,   // Macaroni
     Gentoo,     // Papua
-    Emperor     // Imperador
+    Emperor,    // Imperador (sin dibujo de NPC)
+    King,       // Rei (añadidos al final el 13/12 para no cambiar los números guardados)
+    Magellanic, // Magalhães
+    Rockhopper  // Saltador-da-rocha
 }
 
 // Rasgos que se pueden inspeccionar (sección 8), en el orden en que se desbloquean

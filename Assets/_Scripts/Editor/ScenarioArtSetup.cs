@@ -49,7 +49,7 @@ public static class ScenarioArtSetup
 
         // ---------- 0. Tamaño: el dibujo entero ocupa ScreensTall pantallas de alto ----------
         // (así el escenario guarda su proporción con el pingüino, como en la composición de referencia)
-        float cameraSize = GetCameraSize();
+        float cameraSize = DegeloEditorUtils.GetCameraSize();
         float pixelsPerUnit = CanvasHeightPixels / (2f * cameraSize * ScreensTall);
 
         // ---------- 0b. La plataforma se ajusta al hielo dibujado ----------
@@ -79,12 +79,12 @@ public static class ScenarioArtSetup
 
         GameObject root = new GameObject(RootName);
         Undo.RegisterCreatedObjectUndo(root, "Encajar Escenario 1");
-        SceneManager_MoveToScene(root, platform);
+        DegeloEditorUtils.MoveToSceneOf(root, platform);
         root.transform.position = anchor;
 
-        CreateLayer(root.transform, "2º plano (fondo)", background, BackgroundOrder);
-        CreateLayer(root.transform, "Plano jogável", playable, PlayableOrder);
-        GameObject front = CreateLayer(root.transform, "1º plano (frente)", foreground, ForegroundOrder);
+        DegeloEditorUtils.CreateSpriteLayer(root.transform, "2º plano (fondo)", background, BackgroundOrder);
+        DegeloEditorUtils.CreateSpriteLayer(root.transform, "Plano jogável", playable, PlayableOrder);
+        GameObject front = DegeloEditorUtils.CreateSpriteLayer(root.transform, "1º plano (frente)", foreground, ForegroundOrder);
         // Parallax: el primer plano va al revés que la cámara, así parece más cerca
         ParallaxLayer parallax = front.AddComponent<ParallaxLayer>();
         parallax.factor = ForegroundParallax;
@@ -101,31 +101,6 @@ public static class ScenarioArtSetup
         Selection.activeGameObject = root;
         Debug.Log($"Escenario 1 encajado: {pixelsPerUnit:0.#} píxeles por unidad, esquina en {anchor}.");
         EditorUtility.DisplayDialog("Escenario 1", "Hecho. Guarda la escena con Ctrl+S.", "OK");
-    }
-
-    // Zoom de la cámara del juego (CameraFollow.cameraSize manda sobre el Size de la cámara)
-    private static float GetCameraSize()
-    {
-        CameraFollow follow = Object.FindAnyObjectByType<CameraFollow>(FindObjectsInactive.Include);
-        if (follow != null) return follow.cameraSize;
-        if (Camera.main != null && Camera.main.orthographic) return Camera.main.orthographicSize;
-        return 3f;
-    }
-
-    private static void SceneManager_MoveToScene(GameObject go, GameObject reference)
-    {
-        UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(go, reference.scene);
-    }
-
-    private static GameObject CreateLayer(Transform parent, string name, Sprite sprite, int order)
-    {
-        GameObject go = new GameObject(name);
-        Undo.RegisterCreatedObjectUndo(go, "Crear capa");
-        go.transform.SetParent(parent, false);
-        SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
-        sr.sprite = sprite;
-        sr.sortingOrder = order;
-        return go;
     }
 
     // Configura una imagen como sprite con el pivote en la punta de la plataforma, a la altura de la superficie

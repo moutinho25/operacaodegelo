@@ -54,6 +54,7 @@ public class PlayerShadow : MonoBehaviour
     private Transform shadowTransform;
     private ContactFilter2D filter;
     private readonly RaycastHit2D[] hits = new RaycastHit2D[4];
+    private float[] rayHitY = new float[0];   // altura del suelo bajo cada rayo (NaN = sin suelo)
 
     private void Awake()
     {
@@ -151,8 +152,6 @@ public class PlayerShadow : MonoBehaviour
         c.a = maxAlpha * (1f - t);
         shadowRenderer.color = c;
     }
-
-    private float[] rayHitY = new float[0];
 
     // Rayo hacia abajo que ignora al propio jugador y los triggers
     // extraLength: lo que el rayo empieza por encima de los pies (se suma al alcance)

@@ -32,6 +32,10 @@ public class FillAnimation
     public float Shown { get; private set; }
     public float Trail { get; private set; }
 
+    // Velocidad temporal del relleno (barras/s) puesta por código, p. ej. para enseñar despacio cómo sube.
+    // Negativo = se usa fillSpeed; 0 = el relleno se queda quieto.
+    [System.NonSerialized] public float speedOverride = -1f;
+
     private bool initialized;
     private float trailWait;
 
@@ -47,7 +51,8 @@ public class FillAnimation
             initialized = true;
         }
 
-        Shown = fillSpeed > 0f ? Mathf.MoveTowards(Shown, target, fillSpeed * dt) : target;
+        if (speedOverride >= 0f) Shown = Mathf.MoveTowards(Shown, target, speedOverride * dt);
+        else Shown = fillSpeed > 0f ? Mathf.MoveTowards(Shown, target, fillSpeed * dt) : target;
 
         // El rastro sube a la vez que el valor; al bajar, espera un poco y luego lo alcanza
         if (Trail <= target + 0.001f)
@@ -81,5 +86,37 @@ public class FillAnimation
     {
         Shown = Trail = Mathf.Clamp01(value);
         initialized = true;
+    }
+
+    // ---------- Ayudas compartidas por HeatBar y StaminaBar ----------
+
+    // Comprueba el relleno de una barra y lo prepara. Devuelve true si es de tipo Filled (se anima con Apply).
+    // Si no, lo estira dentro del fondo (rect) para controlar su ancho con anchorMax.x.
+    // El relleno debe ser HIJO del fondo; si no, se estiraría por toda la pantalla (se avisa y se anula).
+    public static bool PrepareFill(Component bar, ref Image fill, out RectTransform rect)
+    {
+        rect = null;
+        if (fill != null && fill.transform.parent != bar.transform)
+        {
+            Debug.LogError($"{bar.GetType().Name}: 'Fill Image' debe ser una imagen HIJA de '{bar.name}' (el Relleno), no el fondo ni otra barra.", bar);
+            fill = null;
+        }
+        if (fill == null) return false;
+        if (fill.type == Image.Type.Filled) return true;
+
+        rect = fill.rectTransform;
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = Vector2.one;
+        rect.offsetMin = Vector2.zero;
+        rect.offsetMax = Vector2.zero;
+        return false;
+    }
+
+    // Color que parpadea (la transparencia va de minAlpha a 1). Tiempo sin escalar: sigue con el juego en pausa.
+    public static Color Blink(Color color, float blinksPerSecond, float minAlpha)
+    {
+        float wave = (Mathf.Sin(Time.unscaledTime * blinksPerSecond * 2f * Mathf.PI) + 1f) * 0.5f;
+        color.a = Mathf.Lerp(minAlpha, 1f, wave);
+        return color;
     }
 }

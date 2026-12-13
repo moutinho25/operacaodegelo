@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 // Pinchos. Por defecto matan al tocarlos (decidido el 11/12).
 // Con "Kills" desmarcado solo restan estamina física: una cantidad al tocarlos, que se repite mientras el jugador siga encima.
@@ -29,7 +29,7 @@ public class SpikeHazard : MonoBehaviour
         PlayerRespawn respawn = other.GetComponentInParent<PlayerRespawn>();
         if (kills)
         {
-            if (respawn != null) respawn.Die();
+            if (respawn != null) respawn.Die(DeathCause.Spikes);
             return;
         }
 

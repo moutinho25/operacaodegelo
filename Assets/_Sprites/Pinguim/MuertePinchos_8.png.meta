@@ -1,0 +1,522 @@
+fileFormatVersion: 2
+guid: bb541f8fe23e5d24e9d52dc4a9ec8050
+TextureImporter:
+  internalIDToNameTable:
+  - first:
+      213: -5134082978970114261
+    second: MuertePinchos_8_0
+  - first:
+      213: -7783863060518631559
+    second: MuertePinchos_8_1
+  - first:
+      213: -4512263777527095342
+    second: MuertePinchos_8_2
+  - first:
+      213: -1104235781660920505
+    second: MuertePinchos_8_3
+  - first:
+      213: -8551225248038129168
+    second: MuertePinchos_8_4
+  - first:
+      213: -878901522534519753
+    second: MuertePinchos_8_5
+  - first:
+      213: 6476138280495960435
+    second: MuertePinchos_8_6
+  - first:
+      213: 3010326128971242567
+    second: MuertePinchos_8_7
+  - first:
+      213: -2296663950844591651
+    second: MuertePinchos_8_8
+  - first:
+      213: -2283156912828846531
+    second: MuertePinchos_8_9
+  - first:
+      213: 1229940808949117126
+    second: MuertePinchos_8_10
+  - first:
+      213: 7556814824810519442
+    second: MuertePinchos_8_11
+  - first:
+      213: 3686980575247747970
+    second: MuertePinchos_8_12
+  - first:
+      213: 8354480944105461180
+    second: MuertePinchos_8_13
+  - first:
+      213: -9024325077863768410
+    second: MuertePinchos_8_14
+  externalObjects: {}
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+    sRGBTexture: 1
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  vTOnly: 0
+  ignoreMipmapLimit: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 1
+    aniso: 1
+    mipBias: 0
+    wrapU: 1
+    wrapV: 1
+    wrapW: 1
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 1
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 9
+  spritePivot: {x: 0.5050478, y: 0.14333333}
+  spritePixelsToUnits: 577.93335
+  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteGenerateFallbackPhysicsShape: 1
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  spriteTessellationMethod: 0
+  spriteTessellationDetail: -1
+  spriteGeometrySubdivision: -1
+  textureType: 8
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  swizzle: 50462976
+  cookieLightType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Standalone
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: WebGL
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: MuertePinchos_8_0
+      rect:
+        serializedVersion: 2
+        x: 351
+        y: 702
+        width: 49
+        height: 50
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b276b1f6bb210c8b0800000000000000
+      internalID: -5134082978970114261
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: MuertePinchos_8_1
+      rect:
+        serializedVersion: 2
+        x: 370
+        y: 72
+        width: 683
+        height: 731
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 977808189c92af390800000000000000
+      internalID: -7783863060518631559
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: MuertePinchos_8_2
+      rect:
+        serializedVersion: 2
+        x: 896
+        y: 709
+        width: 141
+        height: 171
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 2df92a750083161c0800000000000000
+      internalID: -4512263777527095342
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: MuertePinchos_8_3
+      rect:
+        serializedVersion: 2
+        x: 112
+        y: 505
+        width: 143
+        height: 103
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 74533d53867fca0f0800000000000000
+      internalID: -1104235781660920505
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: MuertePinchos_8_4
+      rect:
+        serializedVersion: 2
+        x: 274
+        y: 578
+        width: 76
+        height: 122
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 0f1f55871f1f35980800000000000000
+      internalID: -8551225248038129168
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: MuertePinchos_8_5
+      rect:
+        serializedVersion: 2
+        x: 1014
+        y: 607
+        width: 49
+        height: 38
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 73ca7ccc8b38dc3f0800000000000000
+      internalID: -878901522534519753
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: MuertePinchos_8_6
+      rect:
+        serializedVersion: 2
+        x: 1037
+        y: 522
+        width: 64
+        height: 102
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 371554d347ddfd950800000000000000
+      internalID: 6476138280495960435
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: MuertePinchos_8_7
+      rect:
+        serializedVersion: 2
+        x: 1214
+        y: 480
+        width: 161
+        height: 192
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 74c58673aa3d6c920800000000000000
+      internalID: 3010326128971242567
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: MuertePinchos_8_8
+      rect:
+        serializedVersion: 2
+        x: 265
+        y: 471
+        width: 39
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: dd186711e4c9020e0800000000000000
+      internalID: -2296663950844591651
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: MuertePinchos_8_9
+      rect:
+        serializedVersion: 2
+        x: 1107
+        y: 384
+        width: 172
+        height: 136
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d3eeb5c62e89050e0800000000000000
+      internalID: -2283156912828846531
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: MuertePinchos_8_10
+      rect:
+        serializedVersion: 2
+        x: 58
+        y: 123
+        width: 184
+        height: 261
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 6c03b2436a0a11110800000000000000
+      internalID: 1229940808949117126
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: MuertePinchos_8_11
+      rect:
+        serializedVersion: 2
+        x: 199
+        y: 233
+        width: 127
+        height: 161
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 29b9c32ab033fd860800000000000000
+      internalID: 7556814824810519442
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: MuertePinchos_8_12
+      rect:
+        serializedVersion: 2
+        x: 828
+        y: 22
+        width: 343
+        height: 237
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 28b48697c49ca2330800000000000000
+      internalID: 3686980575247747970
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: MuertePinchos_8_13
+      rect:
+        serializedVersion: 2
+        x: 1081
+        y: 240
+        width: 75
+        height: 141
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: cb51d2c972411f370800000000000000
+      internalID: 8354480944105461180
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: MuertePinchos_8_14
+      rect:
+        serializedVersion: 2
+        x: 357
+        y: 66
+        width: 98
+        height: 114
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 6aed744972823c280800000000000000
+      internalID: -9024325077863768410
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    outline: []
+    customData: 
+    physicsShape: []
+    bones: []
+    spriteID: 5e97eb03825dee720800000000000000
+    internalID: 0
+    vertices: []
+    indices: 
+    edges: []
+    weights: []
+    secondaryTextures: []
+    spriteCustomMetadata:
+      entries: []
+    nameFileIdTable:
+      MuertePinchos_8_0: -5134082978970114261
+      MuertePinchos_8_1: -7783863060518631559
+      MuertePinchos_8_10: 1229940808949117126
+      MuertePinchos_8_11: 7556814824810519442
+      MuertePinchos_8_12: 3686980575247747970
+      MuertePinchos_8_13: 8354480944105461180
+      MuertePinchos_8_14: -9024325077863768410
+      MuertePinchos_8_2: -4512263777527095342
+      MuertePinchos_8_3: -1104235781660920505
+      MuertePinchos_8_4: -8551225248038129168
+      MuertePinchos_8_5: -878901522534519753
+      MuertePinchos_8_6: 6476138280495960435
+      MuertePinchos_8_7: 3010326128971242567
+      MuertePinchos_8_8: -2296663950844591651
+      MuertePinchos_8_9: -2283156912828846531
+  mipmapLimitGroupName: 
+  pSDRemoveMatte: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

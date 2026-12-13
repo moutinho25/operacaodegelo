@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -74,12 +74,19 @@ public static class PlayerSpriteSetup
     const int LedgeStandingFrames = 4;           // 1–4 todavía de pie en el borde (pivote en los pies)
     const float LedgeGripXPixels = 250f;         // punta de la aleta que agarra el canto (en AgarreBorde_7)
     const float LedgeGripYPixels = 540f;
+
     // ---------- Muerte por caída (MuerteCaida_1..23) ----------
     // Lienzo recortado de 1420x1200 (el mismo recorte en todos: el dibujo no se mueve dentro).
     // Tamaño: área visible de los fotogramas 1-6 (pingüino entero) frente a la de caminar.
     // Pivote: los pies del fotograma 1, el mismo para todos (el charco de sangre puede quedar algo por debajo).
     const int FallDeathFrameCount = 23;
     const int FallDeathIntactFrames = 6;
+
+    // ---------- Muerte por pinchos (MuertePinchos_1..10) ----------
+    // (13/12) Originales 2880x1800 de "muerte por picos" reducidos a la mitad (1440x900, el mismo lienzo en todos:
+    // el dibujo no se mueve dentro). Se hincha (1-5), revienta (6-8) y queda humo (9-10).
+    // Tamaño: área visible del fotograma 1 (pingüino entero) frente a la de caminar. Pivote: los pies del 1, el mismo para todos.
+    const int SpikeDeathMaxFrames = 10;
 
     // Parte de abajo del dibujo (fracción de su alto) que se usa para encontrar el centro de los pies
     const float FeetBandFraction = 0.08f;
@@ -135,6 +142,10 @@ public static class PlayerSpriteSetup
             jump[i] = ImportSprite(jumpPath, jumpPixelsPerUnit, JumpPivotXPixels, feetY);
             if (jump[i] == null) return;
         }
+
+        // Distancia (píxeles de caminar) del pivote de Andar_1 al centro de sus pies. Los grupos con el pivote
+        // calculado en los pies (dormir, respirar, borde, muerte) la usan a su escala para no dar saltos al cambiar.
+        float walkPivotToFeet = WalkPivotXPixels - FindFeetCenterX(walkPaths[0]);
 
         // ---------- 2. Montar el Jugador ----------
         PlayerController controller = Object.FindAnyObjectByType<PlayerController>(FindObjectsInactive.Include);
@@ -261,9 +272,7 @@ public static class PlayerSpriteSetup
             float sleepPixelsPerUnit = WalkPixelsPerUnit * Mathf.Sqrt(sleepArea / walkArea);
             Debug.Log($"Sprites del pingüino — píxeles por unidad de dormir: {sleepPixelsPerUnit:0}");
 
-            // Distancia (en píxeles de caminar) del pivote de Andar_1 al centro de sus pies, pasada a la escala de dormir
-            float walkFeetCenter = FindFeetCenterX(walkPaths[0]);
-            float pivotOffset = (WalkPivotXPixels - walkFeetCenter) * sleepPixelsPerUnit / WalkPixelsPerUnit;
+            float pivotOffset = walkPivotToFeet * sleepPixelsPerUnit / WalkPixelsPerUnit;
 
             Sprite[] all = new Sprite[sleepPaths.Length];
             for (int i = 0; i < sleepPaths.Length; i++)
@@ -312,8 +321,7 @@ public static class PlayerSpriteSetup
 
             float breatheFeetY = FindFeetY(breathePaths[0]);
             if (breatheFeetY < 0f) return;
-            float walkFeetX = FindFeetCenterX(walkPaths[0]);
-            float breathePivotX = FindFeetCenterX(breathePaths[0]) + (WalkPivotXPixels - walkFeetX) * breathePixelsPerUnit / WalkPixelsPerUnit;
+            float breathePivotX = FindFeetCenterX(breathePaths[0]) + walkPivotToFeet * breathePixelsPerUnit / WalkPixelsPerUnit;
 
             breathe = new Sprite[BreatheFrameCount];
             for (int i = 0; i < BreatheFrameCount; i++)
@@ -337,8 +345,7 @@ public static class PlayerSpriteSetup
             float ledgePixelsPerUnit = WalkPixelsPerUnit * Mathf.Sqrt(ledgeArea / walkArea);
             Debug.Log($"Sprites del pingüino — píxeles por unidad de agarrarse al borde: {ledgePixelsPerUnit:0}");
 
-            float walkFeetX = FindFeetCenterX(walkPaths[0]);
-            float feetOffset = (WalkPivotXPixels - walkFeetX) * ledgePixelsPerUnit / WalkPixelsPerUnit;
+            float feetOffset = walkPivotToFeet * ledgePixelsPerUnit / WalkPixelsPerUnit;
 
             // Punto de agarre respecto al origen de "Visual" (pies del collider), en unidades del mundo:
             // la pared a la izquierda del dibujo, a medio collider (+ el hueco del controlador) del centro,
@@ -389,8 +396,7 @@ public static class PlayerSpriteSetup
             string first = $"{Folder}/MuerteCaida_1.png";
             float deathFeetY = FindFeetY(first);
             if (deathFeetY < 0f) return;
-            float walkFeetCenterX = FindFeetCenterX(walkPaths[0]);
-            float deathPivotX = FindFeetCenterX(first) + (WalkPivotXPixels - walkFeetCenterX) * deathPixelsPerUnit / WalkPixelsPerUnit;
+            float deathPivotX = FindFeetCenterX(first) + walkPivotToFeet * deathPixelsPerUnit / WalkPixelsPerUnit;
 
             var list = new System.Collections.Generic.List<Sprite>();
             for (int i = 1; i <= FallDeathFrameCount; i++)
@@ -403,6 +409,9 @@ public static class PlayerSpriteSetup
             }
             fallDeath = list.ToArray();
         }
+
+        // ---------- 6b. Sprites de muerte por pinchos ----------
+        Sprite[] spikeDeath = ImportSpikeDeath(walkArea, walkPivotToFeet);
 
         // Componente de animación
         PlayerAnimator animator = player.GetComponent<PlayerAnimator>();
@@ -431,6 +440,7 @@ public static class PlayerSpriteSetup
         animator.sleepFrames = sleep;
         animator.wakeUpFrames = wakeUp;
         animator.fallDeathFrames = fallDeath;
+        animator.spikeDeathFrames = spikeDeath;
 
         // Los tamaños ya salen iguales al medirlos: los retoques vuelven a 1
         animator.jumpScale = 1f;
@@ -448,6 +458,61 @@ public static class PlayerSpriteSetup
         Selection.activeGameObject = visual.gameObject;
         EditorUtility.DisplayDialog("Sprites del pingüino",
             "Hecho. Guarda la escena con Ctrl+S y dale a Play.", "OK");
+    }
+
+    // Importa MuertePinchos_1..N (null si no están)
+    private static Sprite[] ImportSpikeDeath(float walkArea, float walkPivotToFeet)
+    {
+        string first = $"{Folder}/MuertePinchos_1.png";
+        if (!File.Exists(first)) return null;
+        float area = AverageVisibleArea(new[] { first });
+        if (area <= 0f) return null;
+        float ppu = WalkPixelsPerUnit * Mathf.Sqrt(area / walkArea);
+        Debug.Log($"Sprites del pingüino — píxeles por unidad de la muerte por pinchos: {ppu:0}");
+        float feetY = FindFeetY(first);
+        if (feetY < 0f) return null;
+        float pivotX = FindFeetCenterX(first) + walkPivotToFeet * ppu / WalkPixelsPerUnit;
+
+        var list = new System.Collections.Generic.List<Sprite>();
+        for (int i = 1; i <= SpikeDeathMaxFrames; i++)
+        {
+            string path = $"{Folder}/MuertePinchos_{i}.png";
+            if (!File.Exists(path)) break;
+            Sprite s = ImportSprite(path, ppu, pivotX, feetY);
+            if (s == null) return null;
+            list.Add(s);
+        }
+        return list.ToArray();
+    }
+
+    // Solo la muerte por pinchos: no toca el resto de animaciones ni la posición del dibujo (13/12)
+    [MenuItem("Degelo/Montar muerte por pinchos del pingüino")]
+    private static void SetupSpikeDeathOnly()
+    {
+        string[] walkPaths = new string[FrameCount];
+        for (int i = 0; i < FrameCount; i++) walkPaths[i] = $"{Folder}/Andar_{i + 1}.png";
+        float walkArea = AverageVisibleArea(walkPaths);
+        if (walkArea <= 0f) return;
+        float walkPivotToFeet = WalkPivotXPixels - FindFeetCenterX(walkPaths[0]);
+
+        PlayerAnimator animator = Object.FindAnyObjectByType<PlayerAnimator>(FindObjectsInactive.Include);
+        if (animator == null)
+        {
+            EditorUtility.DisplayDialog("Muerte por pinchos", "No hay ningún PlayerAnimator en la escena abierta.", "OK");
+            return;
+        }
+        Sprite[] frames = ImportSpikeDeath(walkArea, walkPivotToFeet);
+        if (frames == null || frames.Length == 0)
+        {
+            EditorUtility.DisplayDialog("Muerte por pinchos", $"No encuentro {Folder}/MuertePinchos_1.png.", "OK");
+            return;
+        }
+        Undo.RecordObject(animator, "Muerte por pinchos");
+        animator.spikeDeathFrames = frames;
+        EditorUtility.SetDirty(animator);
+        EditorSceneManager.MarkSceneDirty(animator.gameObject.scene);
+        EditorUtility.DisplayDialog("Muerte por pinchos",
+            $"Puestos {frames.Length} fotogramas de muerte por pinchos en el Jugador.\n\nGuarda la escena con Ctrl+S.", "OK");
     }
 
     // Configura una imagen como sprite con el pivote en (pivotX, feetY), en píxeles desde arriba a la izquierda
@@ -482,11 +547,7 @@ public static class PlayerSpriteSetup
     // Devuelve píxeles desde la izquierda.
     private static float FindCenterX(string path)
     {
-        Texture2D tex = new Texture2D(2, 2);
-        tex.LoadImage(File.ReadAllBytes(path));
-        Color32[] pixels = tex.GetPixels32();
-        int w = tex.width, h = tex.height;
-        Object.DestroyImmediate(tex);
+        Color32[] pixels = DegeloEditorUtils.ReadPixels(path, out int w, out int h);
 
         double sumX = 0;
         long count = 0;
@@ -505,11 +566,7 @@ public static class PlayerSpriteSetup
     // (FeetBandFraction de su alto). Devuelve píxeles desde la izquierda.
     private static float FindFeetCenterX(string path)
     {
-        Texture2D tex = new Texture2D(2, 2);
-        tex.LoadImage(File.ReadAllBytes(path));
-        Color32[] pixels = tex.GetPixels32();
-        int w = tex.width, h = tex.height;
-        Object.DestroyImmediate(tex);
+        Color32[] pixels = DegeloEditorUtils.ReadPixels(path, out int w, out int h);
 
         // Filas visibles más baja y más alta (en Texture2D la fila 0 es la de abajo)
         int bottom = -1, top = -1;
@@ -549,10 +606,7 @@ public static class PlayerSpriteSetup
                 return -1f;
             }
 
-            Texture2D tex = new Texture2D(2, 2);
-            tex.LoadImage(File.ReadAllBytes(path));
-            Color32[] pixels = tex.GetPixels32();
-            Object.DestroyImmediate(tex);
+            Color32[] pixels = DegeloEditorUtils.ReadPixels(path, out _, out _);
 
             long count = 0;
             for (int i = 0; i < pixels.Length; i++)
@@ -571,11 +625,7 @@ public static class PlayerSpriteSetup
             return -1f;
         }
 
-        Texture2D tex = new Texture2D(2, 2);
-        tex.LoadImage(File.ReadAllBytes(path));
-        Color32[] pixels = tex.GetPixels32();
-        int w = tex.width, h = tex.height;
-        Object.DestroyImmediate(tex);
+        Color32[] pixels = DegeloEditorUtils.ReadPixels(path, out int w, out int h);
 
         // En Texture2D la fila 0 es la de abajo
         for (int y = 0; y < h; y++)
