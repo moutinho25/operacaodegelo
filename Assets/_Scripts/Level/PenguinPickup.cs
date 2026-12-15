@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.InputSystem;
+using TMPro;
 
 // Pingüino esperando rescate en una cornisa (sección 7 del documento de diseño).
 // Al acercarse, el jugador pulsa el botón de agarrar (E / botón izquierdo del mando): se coloca al lado,
@@ -23,6 +24,15 @@ public class PenguinPickup : MonoBehaviour
     [Tooltip("Random = según la probabilidad de InfiltratorRules. Antes del primer checkpoint siempre es sano (regla de justicia).")]
     public InfiltratorMode infiltratorMode = InfiltratorMode.Random;
 
+    [Header("Aviso de la tecla")]
+    [Tooltip("Texto que sale encima del pingüino cuando el jugador está cerca.")]
+    public string hintText = "[E] Apanhar";
+    [Tooltip("Altura del aviso por encima del dibujo del pingüino (unidades).")]
+    public float hintHeight = 0.25f;
+    [Tooltip("Tamaño de la letra del aviso.")]
+    [Min(0.1f)] public float hintFontSize = 2.5f;
+    public Color hintColor = Color.white;
+
     [Header("Eventos")]
     [Tooltip("Se lanza al rescatarlo. Servirá para el diálogo de rescate (paso 7).")]
     public UnityEvent onRescued;
@@ -38,6 +48,7 @@ public class PenguinPickup : MonoBehaviour
     private static InputAction grabAction;
     private Backpack playerInRange;
     private bool rescuing;
+    private TextMeshPro hint;
 
     // Al dar a Play se crea de nuevo (lo estático sobrevive entre partidas en el editor)
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -116,6 +127,7 @@ public class PenguinPickup : MonoBehaviour
 
     private void Update()
     {
+        ShowHint(playerInRange != null && !rescuing && Time.timeScale > 0f);
         if (rescuing || playerInRange == null || Time.timeScale == 0f) return;
         if (GrabAction.WasPressedThisFrame()) StartCoroutine(RescueRoutine(playerInRange));
     }
@@ -174,6 +186,32 @@ public class PenguinPickup : MonoBehaviour
         foreach (SpriteRenderer sr in GetComponentsInChildren<SpriteRenderer>())
             if (sr.enabled) return sr;
         return null;
+    }
+
+    // Aviso "[E] Apanhar" encima del pingüino (se crea la primera vez que hace falta)
+    private void ShowHint(bool show)
+    {
+        if (!show) { if (hint != null) hint.gameObject.SetActive(false); return; }
+        if (hint == null)
+        {
+            GameObject go = new GameObject("Aviso agarrar");
+            go.transform.SetParent(transform, false);
+            hint = go.AddComponent<TextMeshPro>();
+            hint.alignment = TextAlignmentOptions.Center;
+            hint.textWrappingMode = TextWrappingModes.NoWrap;
+            hint.sortingOrder = 100;   // por delante del escenario
+        }
+        hint.text = hintText;
+        hint.fontSize = hintFontSize;
+        hint.color = hintColor;
+        SpriteRenderer sr = GetComponentInChildren<SpriteRenderer>();
+        float top = sr != null ? sr.bounds.max.y : transform.position.y + 0.5f;
+        hint.transform.position = new Vector3(CenterX(), top + hintHeight, transform.position.z);
+        hint.transform.rotation = Quaternion.identity;
+        // Tamaño fijo y sin voltear aunque el pingüino esté escalado o mirando al otro lado
+        Vector3 ps = transform.lossyScale;
+        hint.transform.localScale = new Vector3(ps.x != 0f ? 1f / ps.x : 1f, ps.y != 0f ? 1f / ps.y : 1f, 1f);
+        hint.gameObject.SetActive(true);
     }
 
     // Centro horizontal del pingüino: su pivote (los pies), que no cambia aunque esté saludando
