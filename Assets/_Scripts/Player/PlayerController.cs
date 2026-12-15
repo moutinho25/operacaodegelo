@@ -60,11 +60,11 @@ public class PlayerController : MonoBehaviour
     [Tooltip("Cuánto asoma la cabeza por encima del borde estando colgado (unidades).")]
     public float ledgeHangHeadAbove = 0.15f;
     [Tooltip("Hasta cuánto por ENCIMA de la cabeza puede estar el borde para agarrarlo (unidades).")]
-    [Min(0f)] public float ledgeReachAbove = 0.6f;   // 13/12: antes 0.3, había que ser muy preciso
+    [Min(0f)] public float ledgeGrabAbove = 0.45f;   // 14/12: antes ledgeReachAbove 0,6 (agarraba demasiado)
     [Tooltip("Altura mínima del borde, en fracción del cuerpo desde los pies (0,3 = como mínimo al 30 % de la altura). Más bajo que esto, no se agarra.")]
     [Range(0f, 1f)] public float ledgeMinHeight = 0.3f;
     [Tooltip("Saltando: distancia máxima (unidades) entre el jugador y la pared del borde para que el borde lo atraiga y se agarre.")]
-    [Min(0.01f)] public float ledgeMagnetDistance = 0.7f;   // 13/12: sustituye a ledgeProbeDistance (0,35)
+    [Min(0.01f)] public float ledgeGrabDistance = 0.45f;   // 14/12: antes ledgeMagnetDistance 0,7 (atraía demasiado)
     [Tooltip("Saltando: segundos que tarda en ser atraído hasta el borde (más = se ve más cómo lo atrae).")]
     [Min(0.02f)] public float ledgeAirPullTime = 0.3f;
     [Tooltip("Saltando: segundos colgado sin poder hacer nada después de agarrarse, para que se entienda que se ha agarrado.")]
@@ -83,6 +83,18 @@ public class PlayerController : MonoBehaviour
     [Min(0f)] public float ledgeStandInset = 0.05f;
     [Tooltip("Segundos sin poder agarrar otro borde después de subir.")]
     [Min(0f)] public float ledgeCooldown = 0.15f;
+
+    [Header("Rampas (deslizarse)")]
+    [Tooltip("En suelos muy inclinados (p. ej. plataformas a 45°) el pingüino se desliza cuesta abajo sin poder pararse. Puede saltar.")]
+    public bool slideOnSlopes = true;
+    [Tooltip("Inclinación mínima (grados) para deslizarse. Por debajo se camina normal.")]
+    [Range(5f, 89f)] public float slopeMinAngle = 30f;
+    [Tooltip("Inclinación máxima (grados). Por encima cuenta como pared.")]
+    [Range(5f, 89f)] public float slopeMaxAngle = 70f;
+    [Tooltip("Velocidad máxima deslizando (unidades por segundo).")]
+    [Min(0.5f)] public float slopeSlideSpeed = 8f;
+    [Tooltip("Lo rápido que coge velocidad al empezar a deslizarse (unidades por segundo²).")]
+    [Min(0.5f)] public float slopeSlideAcceleration = 25f;
 
     [Header("Detección de suelo y paredes")]
     [Tooltip("Capas que cuentan como suelo y pared. El jugador NO debe estar en estas capas.")]
@@ -106,6 +118,9 @@ public class PlayerController : MonoBehaviour
     // Datos públicos para otros sistemas (estamina, progresión, animaciones...).
     public PlayerState CurrentState => currentState;
     public bool IsGrounded { get; private set; }
+    // Apoyado en una rampa muy inclinada (se desliza). Normal del suelo de debajo.
+    public bool OnSteepSlope { get; private set; }
+    private Vector2 groundNormal = Vector2.up;
     public int WallDirection { get; private set; }   // -1 = pared a la izquierda, 1 = a la derecha, 0 = ninguna
     public int FacingDirection { get; private set; } = 1;
 
@@ -409,6 +424,13 @@ public class PlayerController : MonoBehaviour
             return;
         }
 
+        // En una rampa muy inclinada se desliza (sin control; saltar sí se puede, arriba)
+        if (OnSteepSlope)
+        {
+            SlideOnSlope();
+            return;
+        }
+
         // Caminando hacia un borde con caída: se descuelga en vez de caerse
         if (Mathf.Abs(moveInput) > InputDeadzone && TryHangFromGround(moveInput > 0f ? 1 : -1))
             return;
@@ -585,7 +607,7 @@ public class PlayerController : MonoBehaviour
 
         // La parte de arriba del borde (donde estaba de pie)
         RaycastHit2D top = Physics2D.Raycast(new Vector2(faceX - d * 0.03f, b.min.y + 0.2f), Vector2.down, 0.5f, solidLayers);
-        if (!top) return false;
+        if (!top || NoGrab(face.collider) || NoGrab(top.collider)) return false;
         float ledgeY = top.point.y;
 
         Vector2 offset = (Vector2)b.center - rb.position;
@@ -600,6 +622,9 @@ public class PlayerController : MonoBehaviour
         return true;
     }
 
+    // Bordes de los que no se puede colgar (plataformas que se caen)
+    private static bool NoGrab(Collider2D c) => c != null && c.GetComponentInParent<FallingPlatform>() != null;
+
     // En el aire, empujando hacia un borde que queda a la altura de las manos: se cuelga de él
     private bool TryHangFromAir(int dir)
     {
@@ -607,9 +632,9 @@ public class PlayerController : MonoBehaviour
         if (rb.linearVelocity.y > ledgeMaxRiseSpeed) return false;
 
         Bounds b = col.bounds;
-        float probeTop = b.max.y + ledgeReachAbove;
+        float probeTop = b.max.y + ledgeGrabAbove;
         float lowest = b.min.y + b.size.y * ledgeMinHeight;
-        float reach = b.extents.x + ledgeMagnetDistance;   // desde el centro del cuerpo
+        float reach = b.extents.x + ledgeGrabDistance;   // desde el centro del cuerpo
 
         // 1. La pared del borde: rayos horizontales de arriba abajo; el primero que choca con una pared vertical
         RaycastHit2D face = default;
@@ -627,7 +652,7 @@ public class PlayerController : MonoBehaviour
 
         // 3. Rayo hacia abajo justo dentro del canto: la parte de arriba del borde, plana
         RaycastHit2D top = Physics2D.Raycast(probeStart, Vector2.down, probeTop - lowest + 0.1f, solidLayers);
-        if (!top || top.normal.y < 0.7f) return false;
+        if (!top || top.normal.y < 0.7f || NoGrab(face.collider) || NoGrab(top.collider)) return false;
         float ledgeY = top.point.y;
 
         Vector2 offset = (Vector2)b.center - rb.position;
@@ -837,6 +862,7 @@ public class PlayerController : MonoBehaviour
             restingTimer = 0f;
 
         IsGrounded = groundBelow || restingTimer >= restingTime;
+        UpdateSlope(b);
 
         WallCheckBoxes(b, out Vector2 rightCenter, out Vector2 leftCenter, out Vector2 wallSize);
         bool wallRight = Physics2D.OverlapBox(rightCenter, wallSize, 0f, solidLayers);
@@ -846,6 +872,36 @@ public class PlayerController : MonoBehaviour
         else if (wallRight) WallDirection = 1;
         else if (wallLeft) WallDirection = -1;
         else WallDirection = 0;
+    }
+
+    // Inclinación del suelo de debajo: rayo hacia abajo desde el centro de los pies (y, si no da, desde las esquinas)
+    private void UpdateSlope(Bounds b)
+    {
+        OnSteepSlope = false;
+        if (!slideOnSlopes || !IsGrounded) return;
+
+        float startY = b.min.y + 0.05f;
+        float length = 0.05f + Mathf.Max(0.3f, b.size.x * 0.6f);   // a 45° la esquina toca antes que el centro
+        float inset = b.size.x * 0.45f;
+        RaycastHit2D hit = Physics2D.Raycast(new Vector2(b.center.x, startY), Vector2.down, length, solidLayers);
+        if (!hit) hit = Physics2D.Raycast(new Vector2(b.center.x - inset, startY), Vector2.down, length, solidLayers);
+        if (!hit) hit = Physics2D.Raycast(new Vector2(b.center.x + inset, startY), Vector2.down, length, solidLayers);
+        if (!hit) return;
+
+        groundNormal = hit.normal;
+        float angle = Vector2.Angle(groundNormal, Vector2.up);
+        OnSteepSlope = angle >= slopeMinAngle && angle <= slopeMaxAngle;
+    }
+
+    // Deslizarse cuesta abajo: la velocidad va hacia abajo por la rampa, cada vez más rápido hasta el máximo
+    private void SlideOnSlope()
+    {
+        Vector2 downhill = new Vector2(groundNormal.y, -groundNormal.x);
+        if (downhill.y > 0f) downhill = -downhill;
+        rb.linearVelocity = Vector2.MoveTowards(rb.linearVelocity, downhill * slopeSlideSpeed,
+                                                slopeSlideAcceleration * Time.fixedDeltaTime);
+        FacingDirection = downhill.x >= 0f ? 1 : -1;
+        ChangeState(PlayerState.Idle);
     }
 
     // Caja de suelo, algo más estrecha que el jugador para no confundir paredes con suelo

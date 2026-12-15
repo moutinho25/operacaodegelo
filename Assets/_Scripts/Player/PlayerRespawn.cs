@@ -110,6 +110,7 @@ public class PlayerRespawn : MonoBehaviour
         if (!landed) return;
 
         float fallen = fallStartY - transform.position.y;
+        if (OnSafeLanding()) fallen = 0f;   // cubo de aterrizaje seguro: ni muerte ni temblor
         OnLanded?.Invoke(fallen);
 
         if (fatalFallHeight > 0f && fallen > fatalFallHeight)
@@ -117,6 +118,18 @@ public class PlayerRespawn : MonoBehaviour
             Debug.Log($"Muerte por caída: {fallen:0.0} unidades (máximo {fatalFallHeight:0.0}).", this);
             Die(DeathCause.Fall);
         }
+    }
+
+    // ¿Hay un SafeLanding justo debajo de los pies?
+    private bool OnSafeLanding()
+    {
+        Collider2D body = GetComponent<Collider2D>();
+        if (body == null) return false;
+        Bounds b = body.bounds;
+        Vector2 center = new Vector2(b.center.x, b.min.y - 0.05f);
+        foreach (Collider2D c in Physics2D.OverlapBoxAll(center, new Vector2(b.size.x * 0.9f, 0.1f), 0f))
+            if (c.GetComponentInParent<SafeLanding>() != null) return true;
+        return false;
     }
 
     // Empieza a contar la caída desde aquí (lo usan los pinchos: frenan la caída y quitan estamina, pero no matan)
