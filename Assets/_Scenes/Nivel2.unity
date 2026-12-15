@@ -2237,9 +2237,9 @@ MonoBehaviour:
   ledgeMinDrop: 1
   ledgeDropTime: 0.2
   ledgeHangHeadAbove: 0.15
-  ledgeGrabAbove: 0.3
+  ledgeGrabAbove: 0.45
   ledgeMinHeight: 0.3
-  ledgeGrabDistance: 0.3
+  ledgeGrabDistance: 0.45
   ledgeAirPullTime: 0.3
   ledgeAirGrabLockTime: 1
   ledgeMaxRiseSpeed: 6
@@ -2367,7 +2367,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 81cb2ac53674a3b4988b518a502e6124, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PhysicalStamina
-  maxStamina: 125
+  maxStamina: 60
   wallSlideDrainPerSecond: 20
   wallJumpCost: 15
   regenPerSecond: 40
@@ -2427,7 +2427,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: bd3399b5c9410784ea7e513ace167fcd, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::AllyProgression
-  staminaPerAlly: 14
+  staminaPerAlly: 20
   slideSpeedReductionPerAlly: 0.08
   jumpBonusPerAlly: 0.01
   maxAllies: 14
@@ -2698,9 +2698,27 @@ MonoBehaviour:
   - {fileID: 21300000, guid: 889d885605b6579418070edd2bec3881, type: 3}
   - {fileID: 21300000, guid: 5d3455c2999e15046942896562f10ccc, type: 3}
   - {fileID: 21300000, guid: 9a999e634f70ec54bbb8c66e80f08b5f, type: 3}
-  rescueFramesPerSecond: 8
-  rescueStandDistance: 0.8
-  rescueHideFrame: 8
+  rescueAnimFps: 10
+  rescuePenguinPoses:
+  - offset: {x: 0.71, y: 0}
+    scale: 1
+  - offset: {x: 0.71, y: 0}
+    scale: 1
+  - offset: {x: 0.71, y: 0}
+    scale: 1
+  - offset: {x: 0.71, y: 0}
+    scale: 1
+  - offset: {x: 0.71, y: 0}
+    scale: 1
+  - offset: {x: 0.71, y: 0}
+    scale: 1
+  - offset: {x: 0.71, y: 0.03}
+    scale: 0.95
+  - offset: {x: 0.71, y: 0.06}
+    scale: 0.9
+  rescuePenguinGoneFrame: 9
+  rescuePenguinOrder: -1
+  rescuePenguinBlendTime: 0.15
   jumpScale: 1
   wallGrabScale: 1
   wallJumpScale: 1
@@ -3956,7 +3974,7 @@ MonoBehaviour:
       m_Calls: []
   m_Sprite: {fileID: 10905, guid: 0000000000000000f000000000000000, type: 0}
   m_Type: 1
-  m_PreserveAspect: 0
+  m_PreserveAspect: 1
   m_FillCenter: 1
   m_FillMethod: 4
   m_FillAmount: 1
@@ -4002,7 +4020,7 @@ MonoBehaviour:
     m_FadeDuration: 0.1
   m_SpriteState:
     m_HighlightedSprite: {fileID: 0}
-    m_PressedSprite: {fileID: 0}
+    m_PressedSprite: {fileID: 21300000, guid: 28ec04bc533b5aa4bbab3d751f7f76ba, type: 3}
     m_SelectedSprite: {fileID: 0}
     m_DisabledSprite: {fileID: 0}
   m_AnimationTriggers:
@@ -6056,7 +6074,7 @@ Transform:
   m_GameObject: {fileID: 621424207}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 1.4847006, y: 0.9438489, z: 0}
+  m_LocalPosition: {x: 1.4847006, y: 0.9438489, z: -6.2}
   m_LocalScale: {x: 2.0686722, y: 1.6549377, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -8459,23 +8477,30 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::GameAudio
   levelMusic: {fileID: 8300000, guid: 529e90bc3f5d9404e9fbf8a8fef777bb, type: 3}
   checkpointMusic: {fileID: 8300000, guid: caa560a6bdf24d241af42c0cb95dfc35, type: 3}
+  introMusic: {fileID: 8300000, guid: 7fa4ca03f1a1ebf4c804fd6db757079b, type: 3}
   musicVolume: 0.45
   musicFade: 1.5
   walkLoop: {fileID: 8300000, guid: dce2c7e37e4f3a04ea86c54ec62b56dc, type: 3}
-  walkVolume: 0.6
+  walkVolume: 0.121
   slideLoop: {fileID: 8300000, guid: db05f1d19d5a2144783f66d46dfaaf8a, type: 3}
-  slideVolume: 0.6
+  slideVolume: 0.692
   jump: {fileID: 8300000, guid: edac61f416a84c7408fd56d6040f4650, type: 3}
-  jumpVolume: 0.7
+  jumpVolume: 0.385
   land: {fileID: 8300000, guid: 420983e94a86b3642a737cc6d4453284, type: 3}
-  landVolume: 0.7
+  landVolume: 0.251
   minLandHeight: 0.3
   combIdle: {fileID: 8300000, guid: 015f3c1d6ab1d11459966472e91f12e0, type: 3}
-  combVolume: 0.6
+  combVolume: 0
   secondsIdleToComb: 5
   sleepLoop: {fileID: 8300000, guid: 172f2206de369ae4287d15f90f25487b, type: 3}
-  sleepVolume: 0.5
+  sleepVolume: 0.623
   loopFadeSpeed: 8
+  spikeDeath: {fileID: 0}
+  spikeDeathVolume: 0.506
+  spikeExplosionFrame: 1
+  fallDeath: {fileID: 0}
+  fallDeathVolume: 0.502
+  fallDeathFrame: 1
   openBackpack: {fileID: 8300000, guid: 9e373b9247ecc184ca7dbbd4500e3fa4, type: 3}
   backpackVolume: 0.7
   purge: {fileID: 8300000, guid: 60d4f3c5e084462429e343ff321cfc43, type: 3}

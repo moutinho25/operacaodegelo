@@ -296,6 +296,26 @@ public class PenguinPickup : MonoBehaviour
         gameObject.SetActive(false);
     }
 
+    // ---- Guardado ----
+    public string SaveKey => SaveGame.KeyFor(gameObject.scene.name, transform.position);
+    // Pingüino que está en la mochila gracias a este rescate (null si no)
+    public PenguinData RescuedPenguin => rescuedPenguin;
+
+    // Al cargar partida: este pingüino ya estaba en la mochila. Queda oculto, y si se pierde al morir vuelve a aparecer
+    public void RestoreRescued(Backpack backpack, PenguinData penguin)
+    {
+        rescuedPenguin = penguin;
+        if (respawnIfLost)
+        {
+            StopListening();
+            rescuedBy = backpack;
+            rescuedRespawn = backpack.GetComponent<PlayerRespawn>();
+            checkpointAtRescue = rescuedRespawn != null ? rescuedRespawn.CurrentCheckpoint : null;
+            rescuedBy.OnPenguinsLostOnDeath += HandlePenguinsLost;
+        }
+        gameObject.SetActive(false);
+    }
+
     private void OnDestroy()
     {
         StopListening();

@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Events;
 
@@ -72,7 +72,16 @@ public class Checkpoint : MonoBehaviour
 
             onFirstVisit.Invoke();
         }
+
+        // Guarda la partida (sitio, mochila, rasgos...): el juego se abrirá aquí la próxima vez
+        SaveGame.Save(player, this);
     }
+
+    public bool Visited => visited;
+    // Al cargar partida: ya visitado (no repite el informe)
+    public void MarkVisited() => visited = true;
+    // Identificador para el guardado: escena + posición redondeada
+    public string SaveKey => SaveGame.KeyFor(gameObject.scene.name, transform.position);
 
     // Al salir del checkpoint, los infiltrados de la mochila empiezan a contagiar.
     // Si el jugador ha muerto dentro, no cuenta como salida (reaparece en el checkpoint).

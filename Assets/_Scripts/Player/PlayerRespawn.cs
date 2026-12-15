@@ -149,6 +149,22 @@ public class PlayerRespawn : MonoBehaviour
         currentCheckpoint.SetActiveVisual(true);
     }
 
+    // Para cargar partida: el jugador aparece en ese checkpoint (sin morir) y la cámara salta allí
+    public void PlaceAtCheckpoint(Checkpoint checkpoint)
+    {
+        SetCheckpoint(checkpoint);
+        Vector2 spawn = checkpoint.SpawnPosition;
+        transform.position = spawn;
+        fallStartY = spawn.y;
+        if (rb != null)
+        {
+            rb.position = spawn;
+            rb.linearVelocity = Vector2.zero;
+        }
+        if (cameraFollow == null) cameraFollow = FindAnyObjectByType<CameraFollow>();
+        if (cameraFollow != null) cameraFollow.SnapToTarget();
+    }
+
     public void Die() => Die(DeathCause.Other);
     private void DieOfHeat() => Die(DeathCause.Heat);
 

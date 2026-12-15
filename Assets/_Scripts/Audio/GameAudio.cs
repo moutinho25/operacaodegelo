@@ -1,3 +1,4 @@
+﻿using System.Collections;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -17,6 +18,8 @@ public class GameAudio : MonoBehaviour
     public AudioClip levelMusic;
     [Tooltip("Música mientras el jugador está en un checkpoint (diálogos con el científico). Vacío = no cambia.")]
     public AudioClip checkpointMusic;
+    [Tooltip("Música que suena mientras se ve el vídeo de introducción (el vídeo va sin sonido).")]
+    public AudioClip introMusic;
     [Range(0f, 1f)] public float musicVolume = 0.45f;
     [Tooltip("Segundos del fundido entre una música y otra.")]
     [Min(0.01f)] public float musicFade = 1.5f;
@@ -41,6 +44,17 @@ public class GameAudio : MonoBehaviour
     [Tooltip("Velocidad del fundido de los bucles (volumen por segundo).")]
     [Min(0.1f)] public float loopFadeSpeed = 8f;
 
+    [Header("Muertes (vacío = Resources/Muertes)")]
+    [Tooltip("Explosión de la muerte por pinchos.")]
+    public AudioClip spikeDeath;
+    [Range(0f, 1f)] public float spikeDeathVolume = 0.8f;
+    [Tooltip("Fotograma (empezando en 1) de la muerte por pinchos en el que revienta: ahí suena la explosión.")]
+    [Min(1)] public int spikeExplosionFrame = 6;
+    public AudioClip fallDeath;
+    [Range(0f, 1f)] public float fallDeathVolume = 0.8f;
+    [Tooltip("Fotograma (empezando en 1) de la muerte por caída en el que empieza su sonido. 1 = al estrellarse.")]
+    [Min(1)] public int fallDeathFrame = 1;
+
     [Header("Mochila e interfaz")]
     public AudioClip openBackpack;
     [Range(0f, 1f)] public float backpackVolume = 0.7f;
@@ -55,9 +69,9 @@ public class GameAudio : MonoBehaviour
     public PlayerController player;
     public BackpackUI backpackUI;
 
-    private AudioSource musicA, musicB, walkSrc, slideSrc, sleepSrc, combSrc, sfxSrc;
+    private AudioSource musicA, musicB, musicIntro, walkSrc, slideSrc, sleepSrc, combSrc, sfxSrc, jumpSrc, deathSrc;
+    private float jumpStart, spikeStart, fallStart;   // silencio inicial de cada archivo, que se salta
     private PlayerRespawn respawn;
-    private Rigidbody2D playerRb;
     private Collider2D playerCol;
     private Backpack backpack;
     private Checkpoint[] checkpoints;
@@ -71,11 +85,57 @@ public class GameAudio : MonoBehaviour
     {
         musicA = NewSource("Música nivel", levelMusic, true);
         musicB = NewSource("Música checkpoint", checkpointMusic, true);
+        musicIntro = NewSource("Música vídeo", introMusic, true);
         walkSrc = NewSource("Andar", walkLoop, true);
         slideSrc = NewSource("Deslizar", slideLoop, true);
         sleepSrc = NewSource("Dormir", sleepLoop, true);
         combSrc = NewSource("Peinar", combIdle, false);
         sfxSrc = NewSource("Efectos", null, false);
+        sfxSrc.volume = 1f;   // PlayOneShot multiplica por este volumen: con 0 no se oía ningún efecto
+        jumpSrc = NewSource("Saltar", null, false);
+        deathSrc = NewSource("Muerte", null, false);
+        LoadDeathSounds();
+    }
+
+    private void LoadDeathSounds()
+    {
+        if (spikeDeath == null) spikeDeath = Resources.Load<AudioClip>("Muertes/MuertePinchos");
+        if (fallDeath == null) fallDeath = Resources.Load<AudioClip>("Muertes/MuerteCaida");
+        jumpStart = PauseMenu.FindSoundStart(jump);
+        spikeStart = PauseMenu.FindSoundStart(spikeDeath);
+        fallStart = PauseMenu.FindSoundStart(fallDeath);
+    }
+
+    // Reproduce un sonido desde donde empieza a oírse, para que no llegue tarde
+    private static void PlayFrom(AudioSource src, AudioClip clip, float volume, float start)
+    {
+        if (clip == null) return;
+        src.clip = clip;
+        src.volume = volume * SoundOptions.SfxVolume;
+        src.Play();
+        src.time = Mathf.Clamp(start, 0f, Mathf.Max(0f, clip.length - 0.05f));
+    }
+
+    private void HandleDied()
+    {
+        PlayerAnimator anim = player.GetComponentInChildren<PlayerAnimator>();
+        if (respawn.LastDeathCause == DeathCause.Fall)
+        {
+            float delay = anim != null && anim.HasFallDeathAnimation ? (fallDeathFrame - 1) / anim.fallDeathFps : 0f;
+            StartCoroutine(PlayDeath(fallDeath, fallDeathVolume, fallStart, delay));
+        }
+        else if (respawn.LastDeathCause == DeathCause.Spikes)
+        {
+            float delay = anim != null && anim.HasSpikeDeathAnimation ? (spikeExplosionFrame - 1) / anim.spikeDeathFps : 0f;
+            StartCoroutine(PlayDeath(spikeDeath, spikeDeathVolume, spikeStart, delay));
+        }
+    }
+
+    // Espera hasta el fotograma elegido y entonces suena
+    private IEnumerator PlayDeath(AudioClip clip, float volume, float start, float delay)
+    {
+        if (delay > 0f) yield return new WaitForSeconds(delay);
+        PlayFrom(deathSrc, clip, volume, start);
     }
 
     private AudioSource NewSource(string label, AudioClip clip, bool loop)
@@ -97,17 +157,16 @@ public class GameAudio : MonoBehaviour
         if (player != null)
         {
             respawn = player.GetComponent<PlayerRespawn>();
-            playerRb = player.GetComponent<Rigidbody2D>();
             playerCol = player.GetComponent<Collider2D>();
             backpack = player.GetComponentInParent<Backpack>();
             if (backpack == null) backpack = FindAnyObjectByType<Backpack>();
-            player.OnStateChanged += HandleStateChanged;
-            if (respawn != null) respawn.OnLanded += HandleLanded;
+            player.OnJumped += HandleJumped;
+            if (respawn != null) { respawn.OnLanded += HandleLanded; respawn.OnDied += HandleDied; }
         }
         if (backpack != null) backpack.OnPenguinPurged += HandlePurged;
         checkpoints = FindObjectsByType<Checkpoint>();
 
-        if (levelMusic != null) { musicA.volume = musicVolume; musicA.Play(); }
+        if (levelMusic != null) { musicA.volume = musicVolume * SoundOptions.EffectiveMusic; musicA.Play(); }
         if (checkpointMusic != null) musicB.Play();
         foreach (AudioSource s in new[] { walkSrc, slideSrc, sleepSrc })
             if (s.clip != null) s.Play();
@@ -115,21 +174,17 @@ public class GameAudio : MonoBehaviour
 
     private void OnDestroy()
     {
-        if (player != null) player.OnStateChanged -= HandleStateChanged;
-        if (respawn != null) respawn.OnLanded -= HandleLanded;
+        if (player != null) player.OnJumped -= HandleJumped;
+        if (respawn != null) { respawn.OnLanded -= HandleLanded; respawn.OnDied -= HandleDied; }
         if (backpack != null) backpack.OnPenguinPurged -= HandlePurged;
     }
 
-    private void HandleStateChanged(PlayerState previous, PlayerState next)
-    {
-        // Salto desde la pared, o salto normal (pasa a "en el aire" subiendo deprisa)
-        bool jumped = next == PlayerState.WallJump
-            || (next == PlayerState.Fall && playerRb != null && playerRb.linearVelocity.y > player.jumpForce * 0.5f);
-        if (jumped) PlayOneShot(jump, jumpVolume);
-    }
+    private void HandleJumped() => PlayFrom(jumpSrc, jump, jumpVolume, jumpStart);
 
     private void HandleLanded(float fallen)
     {
+        // Si la caída mata, suena la muerte por caída en vez del aterrizaje
+        if (respawn.fatalFallHeight > 0f && fallen > respawn.fatalFallHeight) return;
         if (fallen >= minLandHeight) PlayOneShot(land, landVolume);
     }
 
@@ -137,7 +192,7 @@ public class GameAudio : MonoBehaviour
 
     private void PlayOneShot(AudioClip clip, float volume)
     {
-        if (clip != null) sfxSrc.PlayOneShot(clip, volume);
+        if (clip != null) sfxSrc.PlayOneShot(clip, volume * SoundOptions.SfxVolume);
     }
 
     private void Update()
@@ -151,10 +206,25 @@ public class GameAudio : MonoBehaviour
 
     private void UpdateMusic(float dt)
     {
+        // Vídeo de introducción: solo suena su música; al acabar, la del nivel empieza desde el principio
+        bool intro = introMusic != null && IntroVideo.IsPlaying;
+        if (intro)
+        {
+            if (!musicIntro.isPlaying) musicIntro.Play();
+            musicIntro.volume = musicVolume * SoundOptions.EffectiveMusic;
+            musicA.volume = musicB.volume = 0f;
+            return;
+        }
+        if (musicIntro.isPlaying)
+        {
+            musicIntro.Stop();
+            if (levelMusic != null) musicA.Play();
+        }
+
         float target = InCheckpoint() && checkpointMusic != null ? 1f : 0f;
         checkpointBlend = Mathf.MoveTowards(checkpointBlend, target, dt / musicFade);
-        if (levelMusic != null) musicA.volume = musicVolume * (1f - checkpointBlend);
-        if (checkpointMusic != null) musicB.volume = musicVolume * checkpointBlend;
+        if (levelMusic != null) musicA.volume = musicVolume * SoundOptions.EffectiveMusic * (1f - checkpointBlend);
+        if (checkpointMusic != null) musicB.volume = musicVolume * SoundOptions.EffectiveMusic * checkpointBlend;
     }
 
     private bool InCheckpoint()
@@ -188,7 +258,7 @@ public class GameAudio : MonoBehaviour
             if (!combPlayed && combIdle != null && idleTime >= secondsIdleToComb)
             {
                 combPlayed = true;
-                combSrc.volume = combVolume;
+                combSrc.volume = combVolume * SoundOptions.SfxVolume;
                 combSrc.Play();
             }
         }
@@ -203,7 +273,7 @@ public class GameAudio : MonoBehaviour
     private void Fade(AudioSource s, float target, float dt)
     {
         if (s.clip == null) return;
-        s.volume = Mathf.MoveTowards(s.volume, target, loopFadeSpeed * dt);
+        s.volume = Mathf.MoveTowards(s.volume, target * SoundOptions.SfxVolume, loopFadeSpeed * dt);
     }
 
     private void UpdateBackpack()

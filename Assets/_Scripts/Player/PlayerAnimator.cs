@@ -122,8 +122,8 @@ public class PlayerAnimator : MonoBehaviour
     [Header("Guardar pingüino en el saco")]
     [Tooltip("Fotogramas de meter a un pingüino rescatado en el saco. Solo en el suelo; mientras dura no se puede mover. Se ponen con el menú Degelo → Montar muerte por calor y guardar pingüino.")]
     public Sprite[] rescueFrames;
-    [Tooltip("Fotogramas por segundo de guardar pingüino (antes rescueFps).")]
-    [Min(0.1f)] public float rescueFramesPerSecond = 8f;
+    [Tooltip("Fotogramas por segundo de guardar pingüino (antes rescueFramesPerSecond).")]
+    [Min(0.1f)] public float rescueAnimFps = 10f;
     // Dónde va el pingüino rescatado en un dibujo concreto de guardar, para que siempre encaje con el saco
     [System.Serializable]
     public struct RescuePenguinPose
@@ -161,7 +161,7 @@ public class PlayerAnimator : MonoBehaviour
     private float rescueTimer = -1f;   // -1 = no está guardando
 
     public bool HasRescueAnimation => HasFrames(rescueFrames);
-    public float RescueDuration => HasRescueAnimation ? rescueFrames.Length / rescueFramesPerSecond : 0f;
+    public float RescueDuration => HasRescueAnimation ? rescueFrames.Length / rescueAnimFps : 0f;
     public bool IsRescuing => rescueTimer >= 0f;
     // Dibujo de guardar que se ve ahora mismo (empezando en 1)
     public int RescueFrame { get; private set; } = 1;
@@ -413,7 +413,7 @@ public class PlayerAnimator : MonoBehaviour
         // Guardando un pingüino en el saco: una vez y vuelve a lo normal (si cae o salta, se corta)
         if (rescueTimer >= 0f)
         {
-            int index = (int)(rescueTimer * rescueFramesPerSecond);
+            int index = (int)(rescueTimer * rescueAnimFps);
             if (!IsOnGround(state) || index >= rescueFrames.Length) rescueTimer = -1f;
             else
             {

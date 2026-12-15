@@ -9,7 +9,7 @@ using UnityEngine.UI;
 // Menú de pausa (Esc, P o Start del mando).
 // Congela el juego donde está, pone detrás la pantalla con un desenfoque ligero y un tinte azulado,
 // la escarcha que crece desde los bordes (Resources/Pausa/Escarcha, con zoom out), el título "PAUSA" (Resources/Pausa/Letras)
-// y tres botones provisionales: Continuar, Opções, Sair do jogo.
+// y los botones Continuar, Opções (OptionsPanel) y Sair do jogo. También hace de menú principal (OpenMainMenu).
 // Se crea solo al cargar cualquier escena; si pones uno en la escena a mano, se usa ese (y sus valores del Inspector).
 public class PauseMenu : MonoBehaviour
 {
@@ -27,6 +27,56 @@ public class PauseMenu : MonoBehaviour
     [Tooltip("Tamaño de la escarcha al empezar la entrada (luego se encoge a 1: zoom out).")]
     [Min(1f)] public float iceStartScale = 1.8f;
 
+    [Header("Sonido")]
+    [Tooltip("Volumen de los sonidos de poner y quitar la pausa (Resources/Pausa/PonerPausa y QuitarPausa).")]
+    [Range(0f, 1f)] public float pauseSoundVolume = 0.7f;
+    [Tooltip("Segundos finales del sonido de PONER la pausa en los que se va apagando (fade out).")]
+    [Min(0f)] public float pauseSoundFadeOut = 1.2f;
+    private AudioSource soundSrc;
+    [Tooltip("Segundos extra que se saltan al principio del sonido de QUITAR la pausa, por si aún se nota atrasado.")]
+    [Min(0f)] public float pauseOffSkip = 0f;
+    private AudioClip pauseOnClip, pauseOffClip;
+    private float pauseOnStart, pauseOffStart;   // dónde empieza a oírse cada archivo (se salta el silencio inicial)
+
+    // Segundo en el que el archivo empieza a oírse: primera muestra que llega al 5 % de su volumen máximo
+    public static float FindSoundStart(AudioClip clip)
+    {
+        if (clip == null) return 0f;
+        float[] data = new float[clip.samples * clip.channels];
+        if (!clip.GetData(data, 0)) return 0f;
+        float max = 0f;
+        foreach (float v in data) max = Mathf.Max(max, Mathf.Abs(v));
+        if (max <= 0f) return 0f;
+        for (int i = 0; i < data.Length; i++)
+            if (Mathf.Abs(data[i]) >= max * 0.05f)
+            {
+                float start = Mathf.Max(0f, (float)(i / clip.channels) / clip.frequency - 0.01f);
+                Debug.Log($"Sonido: {clip.name} empieza a oírse a los {start:0.00} s (ese silencio se salta).");
+                return start;
+            }
+        return 0f;
+    }
+
+    // Un solo canal: si se quita la pausa enseguida, el sonido de quitar corta el de poner
+    private void PlaySound(AudioClip clip)
+    {
+        if (clip == null || mainMode) return;   // el menú principal no es una pausa
+        soundSrc.clip = clip;
+        soundSrc.volume = pauseSoundVolume * SoundOptions.SfxVolume;
+        float start = clip == pauseOffClip ? pauseOffStart + pauseOffSkip : pauseOnStart;
+        soundSrc.Play();
+        soundSrc.time = Mathf.Clamp(start, 0f, clip.length - 0.05f);
+    }
+
+    private void UpdateSoundFade()
+    {
+        if (!soundSrc.isPlaying) return;
+        float k = 1f;
+        if (soundSrc.clip == pauseOnClip && pauseSoundFadeOut > 0f)
+            k = Mathf.Clamp01((pauseOnClip.length - soundSrc.time) / pauseSoundFadeOut);
+        soundSrc.volume = pauseSoundVolume * SoundOptions.SfxVolume * k;
+    }
+
     [Header("Salida")]
     [Tooltip("Segundos de la animación al quitar la pausa: PAUSA sube, crece y se desvanece, y la escarcha se retira.")]
     [Min(0.05f)] public float exitTime = 0.35f;
@@ -36,6 +86,43 @@ public class PauseMenu : MonoBehaviour
     [Min(0f)] public float lettersOvershoot = 1.7f;
 
     private RawImage lettersImage;
+
+    // Menú principal: mismo efecto, con título de texto y otros botones (lo abre MainMenuStartup al arrancar)
+    [Header("Menú principal")]
+    public string mainTitle = "OPERAÇÃO DEGELO";
+    public float mainTitleSize = 120f;
+    public Color mainTitleColor = new Color(0.85f, 0.95f, 1f);
+    public bool IsMainMenu => mainMode;
+    private bool mainMode;
+    [Tooltip("Altura del título respecto al centro de la pantalla (referencia 1920×1080).")]
+    public float mainTitleY = 220f;
+    [Tooltip("Color del borde del título, para que se lea sobre cualquier fondo.")]
+    public Color mainTitleOutline = new Color(0.04f, 0.14f, 0.22f);
+    private CanvasGroup titleGroup;   // el título y su borde
+    private readonly System.Collections.Generic.List<GameObject> mainButtons = new System.Collections.Generic.List<GameObject>();
+    private System.Collections.Generic.List<GameObject> ActiveButtons => mainMode ? mainButtons : buttons;
+    private RectTransform CurrentTitle => mainMode ? (RectTransform)titleGroup.transform
+        : lettersImage != null ? lettersImage.rectTransform : null;
+    private Vector2 TitleRestPos => mainMode ? new Vector2(0f, mainTitleY) : lettersRestPos;
+
+    // True con la pausa o el menú principal abiertos (la mochila no se abre entonces)
+    public static bool AnyOpen { get; private set; }
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStatics() => AnyOpen = false;
+
+    private void SetTitleAlpha(float a)
+    {
+        if (mainMode) titleGroup.alpha = a;
+        else if (lettersImage != null) lettersImage.color = new Color(1f, 1f, 1f, a);
+    }
+
+    // Abre el menú principal sobre la pantalla congelada del último checkpoint
+    public void OpenMainMenu()
+    {
+        if (IsPaused) return;
+        mainMode = true;
+        Pause();
+    }
     private Image tintImage;
     private readonly System.Collections.Generic.List<GameObject> buttons = new System.Collections.Generic.List<GameObject>();
     private bool closing;
@@ -74,8 +161,9 @@ public class PauseMenu : MonoBehaviour
         iceImage.rectTransform.localScale = Vector3.one * Mathf.Lerp(iceStartScale, 1f, icePos);
         iceImage.color = new Color(1f, 1f, 1f, alpha);
     }
-    private TextMeshProUGUI optionsLabel;
-    private GameObject firstButton;
+    private OptionsPanel options;
+    private bool introPlaying;
+    private int introEndFrame = -1;   // el Esc que salta el vídeo no debe abrir además la pausa
     private RenderTexture blurTexture;
 
     private Coroutine routine;
@@ -96,6 +184,15 @@ public class PauseMenu : MonoBehaviour
         pauseAction.AddBinding("<Keyboard>/escape");
         pauseAction.AddBinding("<Keyboard>/p");
         pauseAction.AddBinding("<Gamepad>/start");
+
+        pauseOnClip = Resources.Load<AudioClip>("Pausa/PonerPausa");
+        pauseOffClip = Resources.Load<AudioClip>("Pausa/QuitarPausa");
+        pauseOnStart = FindSoundStart(pauseOnClip);
+        pauseOffStart = FindSoundStart(pauseOffClip);
+        soundSrc = gameObject.AddComponent<AudioSource>();
+        soundSrc.playOnAwake = false;
+        soundSrc.spatialBlend = 0f;             // 2D
+        soundSrc.ignoreListenerPause = true;    // suena aunque el juego esté en pausa
     }
 
     private void OnEnable() => pauseAction.Enable();
@@ -114,7 +211,10 @@ public class PauseMenu : MonoBehaviour
 
     private void Update()
     {
-        if (!pauseAction.WasPressedThisFrame()) return;
+        UpdateSoundFade();
+        if (introPlaying || Time.frameCount == introEndFrame || !pauseAction.WasPressedThisFrame()) return;
+        if (options != null && options.gameObject.activeInHierarchy) { HideOptions(); return; }   // Esc cierra las opciones
+        if (mainMode) return;   // en el menú principal Esc no hace nada más
         if (IsPaused) Resume();
         else if (CanPause()) Pause();
     }
@@ -132,9 +232,11 @@ public class PauseMenu : MonoBehaviour
     {
         if (IsPaused) return;
         IsPaused = true;
+        AnyOpen = true;
         timeScaleBefore = Time.timeScale;
         Time.timeScale = 0f;
         AudioListener.pause = true;
+        PlaySound(pauseOnClip);
         routine = StartCoroutine(ShowRoutine());
     }
 
@@ -142,6 +244,7 @@ public class PauseMenu : MonoBehaviour
     public void Resume()
     {
         if (!IsPaused || closing) return;
+        if (isActiveAndEnabled) PlaySound(pauseOffClip);
         if (routine != null) StopCoroutine(routine);
         routine = null;
         if (root == null || !root.activeSelf || !isActiveAndEnabled) { CloseNow(); return; }
@@ -152,11 +255,11 @@ public class PauseMenu : MonoBehaviour
     // PAUSA sube, crece y se desvanece; la escarcha se retira; el fondo se aclara
     private IEnumerator ExitRoutine()
     {
-        foreach (GameObject b in buttons) b.SetActive(false);
-        if (optionsLabel != null) optionsLabel.gameObject.SetActive(false);
+        foreach (GameObject b in ActiveButtons) b.SetActive(false);
+        if (options != null) options.Hide();
         if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
 
-        RectTransform letters = lettersImage != null ? lettersImage.rectTransform : null;
+        RectTransform letters = CurrentTitle;
         float startIce = icePos;
 
         float t = 0f;
@@ -169,7 +272,7 @@ public class PauseMenu : MonoBehaviour
                 // PAUSA se hincha un poco y se encoge hasta desaparecer (va por su cuenta, más rápida que la escarcha)
                 float lk = Mathf.Clamp01(k / 0.7f);
                 letters.localScale = Vector3.one * Mathf.LerpUnclamped(1f, 0f, EaseInBack(lk));
-                lettersImage.color = new Color(1f, 1f, 1f, 1f - lk * lk);
+                SetTitleAlpha(1f - lk * lk);
             }
             SetIce(startIce * (1f - ease), 1f - ease);
             tintImage.color = new Color(tint.r, tint.g, tint.b, tint.a * (1f - k));
@@ -188,10 +291,17 @@ public class PauseMenu : MonoBehaviour
     // PAUSA vuelve a su sitio, tamaño y opacidad normales
     private void ResetLetters()
     {
-        if (lettersImage == null) return;
-        lettersImage.rectTransform.anchoredPosition = lettersRestPos;
-        lettersImage.rectTransform.localScale = Vector3.one;
-        lettersImage.color = Color.white;
+        if (lettersImage != null)
+        {
+            lettersImage.rectTransform.anchoredPosition = lettersRestPos;
+            lettersImage.rectTransform.localScale = Vector3.one;
+            lettersImage.color = Color.white;
+        }
+        if (titleGroup != null)
+        {
+            titleGroup.transform.localScale = Vector3.one;
+            titleGroup.alpha = 1f;
+        }
     }
 
     // Cierre inmediato: devuelve todo a su estado para la próxima pausa
@@ -201,6 +311,8 @@ public class PauseMenu : MonoBehaviour
         routine = null;
         closing = false;
         IsPaused = false;
+        AnyOpen = false;
+        mainMode = false;
         Time.timeScale = timeScaleBefore;
         AudioListener.pause = false;
         if (root != null)
@@ -219,19 +331,23 @@ public class PauseMenu : MonoBehaviour
     {
         // Captura la pantalla tal como está (todavía sin el menú)
         yield return new WaitForEndOfFrame();
+        EnsureEventSystem();
         if (root == null) Build();
 
         Texture2D shot = ScreenCapture.CaptureScreenshotAsTexture();
         BuildBlur(shot);
         sharpImage.texture = shot;   // la nítida queda debajo; se destruye al cerrar
 
-        if (optionsLabel != null) optionsLabel.gameObject.SetActive(false);
+        if (options != null) options.Hide();
         // Entrada: la escarcha crece, PAUSA baja desde arriba encogiéndose y aparece, el fondo se tiñe.
         // Los botones salen al terminar. Tiempo sin escalar: el juego está parado.
         foreach (GameObject b in buttons) b.SetActive(false);
+        foreach (GameObject b in mainButtons) b.SetActive(false);
+        ShowTitle(true);
+        if (mainMode) LayoutMainButtons();
         root.SetActive(true);
 
-        RectTransform letters = lettersImage != null ? lettersImage.rectTransform : null;
+        RectTransform letters = CurrentTitle;
         float t = 0f;
         while (t < iceAnimTime)
         {
@@ -243,9 +359,9 @@ public class PauseMenu : MonoBehaviour
                 // PAUSA aparece con un 'pop' (crece pasándose un poco y rebota a su tamaño),
                 // empezando cuando la escarcha ya va entrando
                 float lk = Mathf.Clamp01((k - lettersDelay) / (1f - lettersDelay));
-                letters.anchoredPosition = lettersRestPos;
+                letters.anchoredPosition = TitleRestPos;
                 letters.localScale = Vector3.one * EaseOutBack(lk);
-                lettersImage.color = new Color(1f, 1f, 1f, Mathf.Clamp01(lk * 3f));
+                SetTitleAlpha(Mathf.Clamp01(lk * 3f));
             }
             tintImage.color = new Color(tint.r, tint.g, tint.b, tint.a * k);
             SetBackground(ease);   // la pantalla se desenfoca y se tiñe poco a poco
@@ -256,8 +372,7 @@ public class PauseMenu : MonoBehaviour
         ResetLetters();
         tintImage.color = tint;
         SetBackground(1f);
-        foreach (GameObject b in buttons) b.SetActive(true);
-        SelectFirstButton();
+        ShowButtons();
         routine = null;
     }
 
@@ -310,8 +425,6 @@ public class PauseMenu : MonoBehaviour
 
     private void Build()
     {
-        EnsureEventSystem();
-
         Texture2D ice = Resources.Load<Texture2D>("Pausa/Escarcha");
         Texture2D letters = Resources.Load<Texture2D>("Pausa/Letras");
 
@@ -320,10 +433,7 @@ public class PauseMenu : MonoBehaviour
         Canvas canvas = root.GetComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
         canvas.sortingOrder = 1000;   // encima de todo
-        CanvasScaler scaler = root.GetComponent<CanvasScaler>();
-        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1920f, 1080f);
-        scaler.matchWidthOrHeight = 0.5f;
+        SetupScaler(root.GetComponent<CanvasScaler>());
 
         sharpImage = FullScreen<RawImage>("Pantalla congelada", root.transform);
         blurImage = FullScreen<RawImage>("Pantalla desenfocada", root.transform);
@@ -335,25 +445,84 @@ public class PauseMenu : MonoBehaviour
         iceImage = Covering("Escarcha", root.transform, ice);
         if (letters != null) lettersImage = Covering("Letras PAUSA", root.transform, letters);
 
-        // Botones
+        // Botones de la pausa
         float y = buttonsTopY;
-        firstButton = MakeButton("Continuar", y, Resume);
-        buttons.Add(firstButton);
-        y -= buttonSize.y + buttonSpacing;
-        buttons.Add(MakeButton("Opções", y, ShowOptions));
-        y -= buttonSize.y + buttonSpacing;
-        buttons.Add(MakeButton("Sair do jogo", y, QuitGame));
-        y -= buttonSize.y + buttonSpacing;
+        foreach (var entry in new (string, UnityEngine.Events.UnityAction)[] { ("Continuar", Resume), ("Opções", ShowOptions), ("Sair do jogo", QuitGame) })
+        {
+            buttons.Add(MakeButton(entry.Item1, y, entry.Item2, root.transform));
+            y -= buttonSize.y + buttonSpacing;
+        }
 
-        optionsLabel = MakeText("Aviso opções", root.transform, "Opções: em breve.", 30f);
-        RectTransform r = optionsLabel.rectTransform;
-        r.anchoredPosition = new Vector2(0f, y);
-        r.sizeDelta = new Vector2(600f, 50f);
+        // Menú principal: título y sus botones (LayoutMainButtons los coloca)
+        BuildTitle();
+        mainButtons.Add(MakeButton("Continuar", 0f, StartGame, root.transform));
+        newGameButton = MakeButton("Novo jogo", 0f, NewGame, root.transform);
+        mainButtons.Add(newGameButton);
+        mainButtons.Add(MakeButton("Opções", 0f, ShowOptions, root.transform));
+        mainButtons.Add(MakeButton("Sair do jogo", 0f, QuitGame, root.transform));
+
+        options = OptionsPanel.Create(this, root.transform, HideOptions);
 
         root.SetActive(false);
     }
 
-    private static T FullScreen<T>(string name, Transform parent) where T : Graphic
+    private GameObject newGameButton;
+
+    // Título de texto con borde oscuro: ocho copias desplazadas debajo y la clara encima
+    private void BuildTitle()
+    {
+        GameObject go = new GameObject("Título", typeof(RectTransform), typeof(CanvasGroup));
+        go.transform.SetParent(root.transform, false);
+        titleGroup = go.GetComponent<CanvasGroup>();
+        titleGroup.blocksRaycasts = false;
+        ((RectTransform)go.transform).anchoredPosition = new Vector2(0f, mainTitleY);
+        for (int i = 0; i <= 8; i++)
+        {
+            bool top = i == 8;
+            TextMeshProUGUI t = MakeText(top ? "Texto" : "Borde", go.transform, mainTitle, mainTitleSize);
+            t.fontStyle = FontStyles.Bold;
+            t.textWrappingMode = TextWrappingModes.NoWrap;
+            t.color = top ? mainTitleColor : mainTitleOutline;
+            t.rectTransform.sizeDelta = new Vector2(1700f, 200f);
+            float angle = i * Mathf.PI / 4f;
+            t.rectTransform.anchoredPosition = top ? Vector2.zero : new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * 6f;
+        }
+    }
+
+    private void ShowTitle(bool show)
+    {
+        if (lettersImage != null) lettersImage.gameObject.SetActive(show && !mainMode);
+        titleGroup.gameObject.SetActive(show && mainMode);
+    }
+
+    // Sin partida guardada: "Jogar" y sin "Novo jogo" (serían lo mismo)
+    private void LayoutMainButtons()
+    {
+        bool hasSave = SaveGame.HasSave;
+        mainButtons[0].GetComponentInChildren<TextMeshProUGUI>(true).text = hasSave ? "Continuar" : "Jogar";
+        float y = buttonsTopY;
+        foreach (GameObject b in mainButtons)
+        {
+            if (b == newGameButton && !hasSave) continue;
+            b.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, y);
+            y -= buttonSize.y + buttonSpacing;
+        }
+    }
+
+    private void ShowButtons()
+    {
+        foreach (GameObject b in ActiveButtons) b.SetActive(b != newGameButton || SaveGame.HasSave);
+        SelectFirstButton();
+    }
+
+    public static void SetupScaler(CanvasScaler scaler)
+    {
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920f, 1080f);
+        scaler.matchWidthOrHeight = 0.5f;
+    }
+
+    public static T FullScreen<T>(string name, Transform parent) where T : Graphic
     {
         GameObject go = new GameObject(name, typeof(RectTransform), typeof(T));
         RectTransform rect = go.GetComponent<RectTransform>();
@@ -379,11 +548,11 @@ public class PauseMenu : MonoBehaviour
         return img;
     }
 
-    private GameObject MakeButton(string label, float y, UnityEngine.Events.UnityAction onClick)
+    public GameObject MakeButton(string label, float y, UnityEngine.Events.UnityAction onClick, Transform parent)
     {
         GameObject go = new GameObject("Botón " + label, typeof(RectTransform), typeof(Image), typeof(Button));
         RectTransform rect = go.GetComponent<RectTransform>();
-        rect.SetParent(root.transform, false);
+        rect.SetParent(parent, false);
         rect.sizeDelta = buttonSize;
         rect.anchoredPosition = new Vector2(0f, y);
         go.GetComponent<Image>().color = buttonColor;
@@ -404,7 +573,7 @@ public class PauseMenu : MonoBehaviour
         return go;
     }
 
-    private TextMeshProUGUI MakeText(string name, Transform parent, string content, float size)
+    public TextMeshProUGUI MakeText(string name, Transform parent, string content, float size)
     {
         GameObject go = new GameObject(name, typeof(RectTransform), typeof(TextMeshProUGUI));
         go.transform.SetParent(parent, false);
@@ -428,14 +597,42 @@ public class PauseMenu : MonoBehaviour
     // Para el mando y el teclado: el primer botón queda marcado
     private void SelectFirstButton()
     {
-        if (EventSystem.current != null && firstButton != null)
-            EventSystem.current.SetSelectedGameObject(firstButton);
+        if (EventSystem.current != null && ActiveButtons.Count > 0)
+            EventSystem.current.SetSelectedGameObject(ActiveButtons[0]);
+    }
+
+    // Continuar / Jogar del menú principal
+    private void StartGame() => PlayIntroThen(Resume);
+
+    // Novo jogo: borra el guardado y empieza desde el primer nivel
+    private void NewGame() => PlayIntroThen(() =>
+    {
+        SaveGame.Clear();
+        CloseNow();
+        UnityEngine.SceneManagement.SceneManager.LoadScene(0);
+    });
+
+    // La primera vez que se juega sale antes el vídeo (si hay); el juego sigue parado mientras tanto
+    private void PlayIntroThen(System.Action next)
+    {
+        if (introPlaying || closing) return;
+        if (!IntroVideo.ShouldPlay) { next(); return; }
+        introPlaying = true;
+        IntroVideo.Play(this, () => { introPlaying = false; introEndFrame = Time.frameCount; next(); });
     }
 
     private void ShowOptions()
     {
-        // Provisional: aún no hay pantalla de opciones
-        if (optionsLabel != null) optionsLabel.gameObject.SetActive(true);
+        foreach (GameObject b in ActiveButtons) b.SetActive(false);
+        ShowTitle(false);
+        options.Show();
+    }
+
+    private void HideOptions()
+    {
+        options.Hide();
+        ShowTitle(true);
+        ShowButtons();
     }
 
     private void QuitGame()

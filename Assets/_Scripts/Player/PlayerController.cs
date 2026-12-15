@@ -182,6 +182,8 @@ public class PlayerController : MonoBehaviour
 
     // Aviso cuando cambia el estado (anterior, nuevo). Lo usan la estamina, la reaparición y la animación.
     public event Action<PlayerState, PlayerState> OnStateChanged;
+    // Aviso de cada salto (suelo, pared o en el margen tras salir del borde). Lo usa el sonido.
+    public event Action OnJumped;
 
     // Por debajo de esto, el stick o las teclas cuentan como "sin pulsar"
     private const float InputDeadzone = 0.1f;
@@ -585,6 +587,7 @@ public class PlayerController : MonoBehaviour
         jumpBufferTimer = 0f;
         coyoteTimer = 0f;
         ChangeState(PlayerState.Fall);
+        OnJumped?.Invoke();
     }
 
     private void WallJump()
@@ -595,6 +598,7 @@ public class PlayerController : MonoBehaviour
         jumpBufferTimer = 0f;
         wallJumpTimer = wallJumpControlLock;
         ChangeState(PlayerState.WallJump);
+        OnJumped?.Invoke();
     }
 
     // ---------- Bordes ----------

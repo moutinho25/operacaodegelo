@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using TMPro;
@@ -154,7 +154,7 @@ public class BackpackUI : MonoBehaviour
 
     public void Open()
     {
-        if (IsOpen || panel == null || backpack == null) return;
+        if (IsOpen || panel == null || backpack == null || PauseMenu.AnyOpen) return;
 
         IsOpen = true;
         timeScaleBeforeOpen = Time.timeScale;
