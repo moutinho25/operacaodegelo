@@ -3,7 +3,7 @@ using System.Collections;
 using UnityEngine;
 
 // Causa de la muerte (para que la animación sepa qué enseñar)
-public enum DeathCause { Other, Fall, Spikes }
+public enum DeathCause { Other, Fall, Spikes, Heat }
 
 // Muerte y reaparición del jugador (sección 10 del documento de diseño).
 // Muere si el calor llega a 0 o si cae desde demasiada altura sin frenar.
@@ -78,13 +78,13 @@ public class PlayerRespawn : MonoBehaviour
     private void OnEnable()
     {
         player.OnStateChanged += HandleStateChanged;
-        if (heat != null) heat.OnHeatDepleted += Die;
+        if (heat != null) heat.OnHeatDepleted += DieOfHeat;
     }
 
     private void OnDisable()
     {
         player.OnStateChanged -= HandleStateChanged;
-        if (heat != null) heat.OnHeatDepleted -= Die;
+        if (heat != null) heat.OnHeatDepleted -= DieOfHeat;
     }
 
     // Guarda desde qué altura empezó la caída actual
@@ -150,6 +150,7 @@ public class PlayerRespawn : MonoBehaviour
     }
 
     public void Die() => Die(DeathCause.Other);
+    private void DieOfHeat() => Die(DeathCause.Heat);
 
     public void Die(DeathCause cause)
     {

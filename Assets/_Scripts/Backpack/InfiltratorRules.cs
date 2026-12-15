@@ -25,6 +25,10 @@ public class InfiltratorRules : MonoBehaviour
     [Tooltip("Probabilidad de que un infiltrado tenga anomalía en las garras.")]
     [Range(0f, 1f)] public float clawsAnomalyChance = 0.5f;
 
+    [Header("Niveles sin infiltrados")]
+    [Tooltip("Escenas (nombre exacto) donde los pingüinos rescatados SIEMPRE son sanos, aunque haya rasgos desbloqueados.")]
+    public string[] scenesWithoutInfiltrators = { "Nivel1" };
+
     private TraitUnlocks traitUnlocks;
 
     private void Awake()
@@ -35,6 +39,10 @@ public class InfiltratorRules : MonoBehaviour
     // Decide si un pingüino recién rescatado es infiltrado
     public void Roll(PenguinData penguin, InfiltratorMode mode)
     {
+        // En los niveles de la lista nadie es infiltrado
+        string scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+        if (System.Array.IndexOf(scenesWithoutInfiltrators, scene) >= 0) return;
+
         bool infiltrator = mode == InfiltratorMode.AlwaysInfiltrator
                         || (mode == InfiltratorMode.Random && Random.value < infiltratorChance);
         if (!infiltrator) return;

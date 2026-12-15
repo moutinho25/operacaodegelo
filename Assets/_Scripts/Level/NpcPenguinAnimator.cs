@@ -47,6 +47,16 @@ public class NpcPenguinAnimator : MonoBehaviour
     private float waveTimer = -1f;   // < 0 = parado
     private Transform player;
 
+    // Para PenguinPickup: saber si una especie tiene dibujos y cambiar a ella
+    public bool HasFrames(PenguinSpecies s) => FramesFor(s) != null;
+    public void SetSpecies(PenguinSpecies s)
+    {
+        SpeciesFrames c = FramesFor(s);
+        if (c == null) return;
+        frames = c.frames;
+        heightVsPlayer = c.heightVsPlayer;
+    }
+
     private void Start()
     {
         PenguinPickup pickup = GetComponent<PenguinPickup>();

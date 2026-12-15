@@ -113,6 +113,12 @@ public class PlayerAnimator : MonoBehaviour
     [Tooltip("Fotogramas por segundo de la muerte por pinchos.")]
     [Min(0.1f)] public float spikeDeathFps = 12f;
 
+    [Header("Muerte por calor")]
+    [Tooltip("Fotogramas de morir de calor (arde en llamas). Se ponen con el menú Degelo → Montar muerte por calor del pingüino.")]
+    public Sprite[] heatDeathFrames;
+    [Tooltip("Fotogramas por segundo de la muerte por calor.")]
+    [Min(0.1f)] public float heatDeathFps = 12f;
+
     // El menú "Degelo → Montar sprites del pingüino" ya iguala el tamaño de todas las animaciones
     // midiendo los dibujos; estos valores son solo para retoques finos (el menú los vuelve a poner a 1).
     [Header("Retoque de tamaño de cada animación (1 = sin cambios)")]
@@ -164,6 +170,7 @@ public class PlayerAnimator : MonoBehaviour
     {
         if (cause == DeathCause.Fall && HasFallDeathAnimation) return FallDeathDuration;
         if (cause == DeathCause.Spikes && HasSpikeDeathAnimation) return (spikeDeathFrames.Length - 1) / spikeDeathFps;
+        if (cause == DeathCause.Heat && HasFrames(heatDeathFrames)) return (heatDeathFrames.Length - 1) / heatDeathFps;
         return -1f;
     }
 
@@ -228,6 +235,12 @@ public class PlayerAnimator : MonoBehaviour
         {
             deathFrames = spikeDeathFrames;
             deathFps = spikeDeathFps;
+            deathTimer = 0f;
+        }
+        else if (respawn.LastDeathCause == DeathCause.Heat && HasFrames(heatDeathFrames))
+        {
+            deathFrames = heatDeathFrames;
+            deathFps = heatDeathFps;
             deathTimer = 0f;
         }
     }

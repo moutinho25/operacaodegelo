@@ -49,6 +49,19 @@ public class PenguinPickup : MonoBehaviour
             Debug.LogWarning("PenguinPickup: el Collider2D debe tener 'Is Trigger' marcado.", this);
     }
 
+    // Elige al azar una especie que aún quepa en la mochila (y que tenga dibujos, si hay animador)
+    private void PickSpeciesWithRoom(Backpack backpack)
+    {
+        NpcPenguinAnimator anim = GetComponent<NpcPenguinAnimator>();
+        var options = new System.Collections.Generic.List<PenguinSpecies>();
+        foreach (PenguinSpecies s in (PenguinSpecies[])System.Enum.GetValues(typeof(PenguinSpecies)))
+            if (backpack.HasRoomFor(s) && (anim == null || anim.HasFrames(s))) options.Add(s);
+        if (options.Count == 0) return;   // mochila llena: se queda donde está
+
+        species = options[Random.Range(0, options.Count)];
+        if (anim != null) anim.SetSpecies(species);
+    }
+
     private void OnTriggerEnter2D(Collider2D other) => TryRescue(other);
 
     // Si su especie estaba llena, se rescata en cuanto haya sitio (p. ej. tras purgar) sin tener que salir y volver a entrar
@@ -65,6 +78,9 @@ public class PenguinPickup : MonoBehaviour
         // Ya hay 2 de su especie en la mochila (Backpack.maxPerSpecies): se queda donde está
         if (rescuedPenguin == null)
         {
+            // Especie al azar ya llena: se cambia a otra con hueco (solo falla si la mochila está llena del todo)
+            if (randomSpecies && !backpack.HasRoomFor(species)) PickSpeciesWithRoom(backpack);
+
             rescuedPenguin = backpack.AddPenguin(species, infiltratorMode);
             if (rescuedPenguin == null) return;
         }

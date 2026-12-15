@@ -1842,9 +1842,9 @@ MonoBehaviour:
   ledgeMinDrop: 1
   ledgeDropTime: 0.2
   ledgeHangHeadAbove: 0.15
-  ledgeReachAbove: 0.6
+  ledgeGrabAbove: 0.45
   ledgeMinHeight: 0.3
-  ledgeMagnetDistance: 0.7
+  ledgeGrabDistance: 0.45
   ledgeAirPullTime: 0.3
   ledgeAirGrabLockTime: 1
   ledgeMaxRiseSpeed: 6
@@ -1854,6 +1854,11 @@ MonoBehaviour:
   ledgeClimbOverTime: 0.14
   ledgeStandInset: 0.05
   ledgeCooldown: 0.15
+  slideOnSlopes: 1
+  slopeMinAngle: 30
+  slopeMaxAngle: 70
+  slopeSlideSpeed: 8
+  slopeSlideAcceleration: 25
   solidLayers:
     serializedVersion: 2
     m_Bits: 64
@@ -1967,7 +1972,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 81cb2ac53674a3b4988b518a502e6124, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PhysicalStamina
-  maxStamina: 50
+  maxStamina: 60
   wallSlideDrainPerSecond: 20
   wallJumpCost: 15
   regenPerSecond: 40
@@ -2027,7 +2032,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: bd3399b5c9410784ea7e513ace167fcd, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::AllyProgression
-  staminaPerAlly: 14
+  staminaPerAlly: 20
   slideSpeedReductionPerAlly: 0.08
   jumpBonusPerAlly: 0.01
   maxAllies: 14
