@@ -2657,6 +2657,50 @@ MonoBehaviour:
   - {fileID: 21300000, guid: 97cbc86d137834741b91f47a07d26130, type: 3}
   - {fileID: 21300000, guid: db876c814a4c83340a82626484feeaad, type: 3}
   spikeDeathFps: 8
+  heatDeathFrames:
+  - {fileID: 21300000, guid: eb0f49e2fa2d74244b129982b372b410, type: 3}
+  - {fileID: 21300000, guid: 80de73eeaa3a6424f8d94c0f6b2304b8, type: 3}
+  - {fileID: 21300000, guid: c308a8ad38949ac48976bc73665acc1c, type: 3}
+  - {fileID: 21300000, guid: f1e06bdf5f0649440a2dee0d0cfd3853, type: 3}
+  - {fileID: 21300000, guid: 0d4cb3913df0baa4fb9a3372061a04fc, type: 3}
+  - {fileID: 21300000, guid: c9e5aca889583f8499bdbd94a44749e8, type: 3}
+  - {fileID: 21300000, guid: 5d22bc2cdc4320044b897b8c0a159cb9, type: 3}
+  - {fileID: 21300000, guid: acdc1a04418e33649b75932c1d24eae3, type: 3}
+  - {fileID: 21300000, guid: d524ae44e14ce1749832408de579b6b7, type: 3}
+  - {fileID: 21300000, guid: 0ae1eb0c354941f4199740f809a7c93c, type: 3}
+  - {fileID: 21300000, guid: ca91f7dcc7e56944f8e02316d0c2b0e0, type: 3}
+  - {fileID: 21300000, guid: 71a12c808a00ab74bb3f0cfda6f2d4ea, type: 3}
+  - {fileID: 21300000, guid: 266359b220f3eda4fa1008495fd14a02, type: 3}
+  - {fileID: 21300000, guid: cd362d86d4925af449bb1629fee6da3f, type: 3}
+  - {fileID: 21300000, guid: ab687eada8aa5094a919ffb9d4410f58, type: 3}
+  - {fileID: 21300000, guid: 9da1f71885b57cb4d988efea7f239b48, type: 3}
+  - {fileID: 21300000, guid: ebc23584ee5964e49a997b3edeb949a2, type: 3}
+  - {fileID: 21300000, guid: 0b33b68718e6c5242b97cacf72da9291, type: 3}
+  - {fileID: 21300000, guid: 0636c23951ec33a4283ed1281e19f57d, type: 3}
+  - {fileID: 21300000, guid: b3241f0df5242384b98a21ea307a1ea1, type: 3}
+  - {fileID: 21300000, guid: 635168174c042f44784581dd4788e243, type: 3}
+  - {fileID: 21300000, guid: 87662a6db83eea54e9b500009077227c, type: 3}
+  - {fileID: 21300000, guid: 049f1f7a49adfd944a70f7217000ef28, type: 3}
+  - {fileID: 21300000, guid: 48a3a5a8aeea025498978add7c29fb36, type: 3}
+  heatDeathFps: 12
+  rescueFrames:
+  - {fileID: 21300000, guid: d6e8394f22fab1540b93c4eec02dc1c1, type: 3}
+  - {fileID: 21300000, guid: 938cca2972f64754487beeec5b3bf55e, type: 3}
+  - {fileID: 21300000, guid: 87b89b5068a1be843b53584436e3339b, type: 3}
+  - {fileID: 21300000, guid: 503b54cd081bd6d46aa6c81262bc59b9, type: 3}
+  - {fileID: 21300000, guid: c0b4aa2c3776db7488de52d5ecece78c, type: 3}
+  - {fileID: 21300000, guid: 7ad604ebca301de4bb07ca1ed1f81953, type: 3}
+  - {fileID: 21300000, guid: c620d7b70890f7341abf06bb9b633ab5, type: 3}
+  - {fileID: 21300000, guid: 5290cf98b6cfe454081dbd9f7574a41f, type: 3}
+  - {fileID: 21300000, guid: 7d6e1844b6d67b44d92a1adafd7ffe8a, type: 3}
+  - {fileID: 21300000, guid: 3d44078d8a3702d4f8036bb979450c44, type: 3}
+  - {fileID: 21300000, guid: 951c5f18f49f38442abd27372ca464af, type: 3}
+  - {fileID: 21300000, guid: 889d885605b6579418070edd2bec3881, type: 3}
+  - {fileID: 21300000, guid: 5d3455c2999e15046942896562f10ccc, type: 3}
+  - {fileID: 21300000, guid: 9a999e634f70ec54bbb8c66e80f08b5f, type: 3}
+  rescueFramesPerSecond: 8
+  rescueStandDistance: 0.8
+  rescueHideFrame: 8
   jumpScale: 1
   wallGrabScale: 1
   wallJumpScale: 1

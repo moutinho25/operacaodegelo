@@ -141,6 +141,20 @@ public class PlayerController : MonoBehaviour
     private float lockTimer;
     public void LockMovement(float seconds) => lockTimer = Mathf.Max(lockTimer, seconds);
 
+    // Para guardar un pingüino: coloca el centro del cuerpo en x, mirando a dir, y lo para en seco
+    public void PlaceForAction(float centerX, int dir)
+    {
+        if (rb == null) rb = GetComponent<Rigidbody2D>();
+        Collider2D col = GetComponent<Collider2D>();
+        float currentX = col != null ? col.bounds.center.x : transform.position.x;
+        Vector2 p = rb.position;
+        p.x += centerX - currentX;
+        rb.position = p;
+        transform.position = new Vector3(p.x, p.y, transform.position.z);
+        rb.linearVelocity = Vector2.zero;
+        FacingDirection = dir >= 0 ? 1 : -1;
+    }
+
     // Bajada automática por la pared (cambio de nivel, LevelTransition): sin control del jugador, se pega a la pared
     // de ese lado (-1 izquierda, 1 derecha) y desliza a AutoSlideSpeed. 0 = desactivada. No gasta ni mira la estamina.
     public int AutoSlideDirection { get; set; }

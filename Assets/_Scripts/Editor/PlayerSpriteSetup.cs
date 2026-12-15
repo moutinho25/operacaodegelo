@@ -520,7 +520,7 @@ public static class PlayerSpriteSetup
     }
 
     // Muerte por calor: MuerteCalor_1..N (el 1 es el pingüino entero, sirve para medir el tamaño)
-    [MenuItem("Degelo/Montar muerte por calor del pingüino")]
+    [MenuItem("Degelo/Montar muerte por calor y guardar pingüino")]
     private static void SetupHeatDeathOnly()
     {
         string[] walkPaths = new string[FrameCount];
@@ -541,12 +541,16 @@ public static class PlayerSpriteSetup
             EditorUtility.DisplayDialog("Muerte por calor", $"No encuentro {Folder}/MuerteCalor_1.png.", "OK");
             return;
         }
-        Undo.RecordObject(animator, "Muerte por calor");
+        // Guardar pingüino en el saco: GuardarPinguino_1..N (el 1 es el pingüino sin saco)
+        Sprite[] rescue = ImportDeath("GuardarPinguino", 60, walkArea, walkPivotToFeet);
+
+        Undo.RecordObject(animator, "Muerte por calor y guardar pingüino");
         animator.heatDeathFrames = frames;
+        if (rescue != null && rescue.Length > 0) animator.rescueFrames = rescue;
         EditorUtility.SetDirty(animator);
         EditorSceneManager.MarkSceneDirty(animator.gameObject.scene);
-        EditorUtility.DisplayDialog("Muerte por calor",
-            $"Puestos {frames.Length} fotogramas de muerte por calor en el Jugador.\n\nGuarda la escena con Ctrl+S.", "OK");
+        EditorUtility.DisplayDialog("Muerte por calor y guardar pingüino",
+            $"Puestos {frames.Length} fotogramas de muerte por calor y {(rescue != null ? rescue.Length : 0)} de guardar pingüino en el Jugador.\n\nGuarda la escena con Ctrl+S.", "OK");
     }
 
     // Configura una imagen como sprite con el pivote en (pivotX, feetY), en píxeles desde arriba a la izquierda

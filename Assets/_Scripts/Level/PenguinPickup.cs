@@ -1,9 +1,12 @@
+﻿using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Events;
+using UnityEngine.InputSystem;
 
 // Pingüino esperando rescate en una cornisa (sección 7 del documento de diseño).
-// Al acercarse el jugador, salta dentro de la mochila y desaparece de la escena.
+// Al acercarse, el jugador pulsa el botón de agarrar (E / botón izquierdo del mando): se coloca al lado,
+// lo mete en el saco (animación) y el pingüino desaparece cuando el saco ya lo tapa.
 // Si el jugador muere ANTES de llegar a otro checkpoint y pierde a este pingüino,
 // el pingüino vuelve a aparecer en su sitio para poder rescatarlo otra vez.
 // Necesita un Collider2D marcado como "Is Trigger" (algo más grande que el pingüino).
@@ -30,6 +33,36 @@ public class PenguinPickup : MonoBehaviour
     private PlayerRespawn rescuedRespawn;
     private PenguinData rescuedPenguin;
     private Checkpoint checkpointAtRescue;
+
+    // Botón de agarrar pingüinos (uno para todos)
+    private static InputAction grabAction;
+    private Backpack playerInRange;
+    private bool rescuing;
+
+    // Al dar a Play se crea de nuevo (lo estático sobrevive entre partidas en el editor)
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStatics()
+    {
+        grabAction?.Dispose();
+        grabAction = null;
+    }
+
+    private static InputAction GrabAction
+    {
+        get
+        {
+            // Al volver a dar a Play (sin recarga de dominio) la acción puede quedar apagada: se enciende otra vez
+            if (grabAction != null && !grabAction.enabled) grabAction.Enable();
+            if (grabAction == null)
+            {
+                grabAction = new InputAction("Agarrar pingüino", InputActionType.Button);
+                grabAction.AddBinding("<Keyboard>/e");
+                grabAction.AddBinding("<Gamepad>/buttonWest");
+                grabAction.Enable();
+            }
+            return grabAction;
+        }
+    }
 
     // Al añadir el componente en el editor, marca el collider como trigger
     private void Reset()
@@ -62,18 +95,80 @@ public class PenguinPickup : MonoBehaviour
         if (anim != null) anim.SetSpecies(species);
     }
 
-    private void OnTriggerEnter2D(Collider2D other) => TryRescue(other);
-
-    // Si su especie estaba llena, se rescata en cuanto haya sitio (p. ej. tras purgar) sin tener que salir y volver a entrar
-    private void OnTriggerStay2D(Collider2D other) => TryRescue(other);
-
-    private void TryRescue(Collider2D other)
+    // Recordar si el jugador está cerca (dentro del trigger)
+    private void OnTriggerStay2D(Collider2D other)
     {
-        Backpack backpack = other.GetComponentInParent<Backpack>();
-        if (backpack == null) return;
+        Backpack b = other.GetComponentInParent<Backpack>();
+        if (b != null) playerInRange = b;
+    }
 
+    private void OnTriggerExit2D(Collider2D other)
+    {
+        if (other.GetComponentInParent<Backpack>() == playerInRange) playerInRange = null;
+    }
+
+    private void OnDisable()
+    {
+        playerInRange = null;
+        rescuing = false;
+    }
+
+    private void Update()
+    {
+        if (rescuing || playerInRange == null || Time.timeScale == 0f) return;
+        if (GrabAction.WasPressedThisFrame()) StartCoroutine(RescueRoutine(playerInRange));
+    }
+
+    // Coloca al jugador al lado, reproduce la animación del saco y, cuando el saco lo tapa, lo guarda
+    private IEnumerator RescueRoutine(Backpack backpack)
+    {
         PlayerRespawn respawn = backpack.GetComponent<PlayerRespawn>();
-        if (respawn != null && respawn.IsDead) return;
+        if (respawn != null && respawn.IsDead) yield break;
+        PlayerController pc = backpack.GetComponent<PlayerController>();
+        if (pc != null && pc.CurrentState != PlayerState.Idle && pc.CurrentState != PlayerState.Walk) yield break;   // solo en el suelo
+
+        // ¿Cabe? (especie al azar llena: se cambia a otra con hueco)
+        // Especie llena: se cambia a otra con hueco; solo falla si la mochila está llena del todo
+        if (rescuedPenguin == null && !backpack.HasRoomFor(species)) PickSpeciesWithRoom(backpack);
+        if (rescuedPenguin == null ? !backpack.HasRoomFor(species) : !backpack.HasRoomFor(rescuedPenguin.Species))
+        {
+            Debug.Log("PenguinPickup: la mochila no tiene sitio para " + name, this);
+            yield break;
+        }
+
+        rescuing = true;
+        PlayerAnimator playerAnim = backpack.GetComponentInChildren<PlayerAnimator>();
+        if (pc != null && playerAnim != null && playerAnim.HasRescueAnimation)
+        {
+            // Siempre a la misma distancia del pingüino, en el lado donde estaba, mirándolo
+            float penguinX = CenterX();
+            Collider2D pcCol = pc.GetComponent<Collider2D>();
+            float playerX = pcCol != null ? pcCol.bounds.center.x : pc.transform.position.x;
+            int side = playerX >= penguinX ? 1 : -1;
+            pc.PlaceForAction(penguinX + side * playerAnim.rescueStandDistance, -side);
+            playerAnim.PlayRescue();
+
+            float t = 0f;
+            while (t < playerAnim.RescueHideTime)
+            {
+                if (respawn != null && respawn.IsDead) { rescuing = false; yield break; }
+                yield return null;
+                t += Time.deltaTime;
+            }
+        }
+        rescuing = false;
+        DoRescue(backpack, respawn);
+    }
+
+    // Centro horizontal del dibujo del pingüino (o del objeto si no tiene dibujo)
+    private float CenterX()
+    {
+        SpriteRenderer sr = GetComponentInChildren<SpriteRenderer>();
+        return sr != null ? sr.bounds.center.x : transform.position.x;
+    }
+
+    private void DoRescue(Backpack backpack, PlayerRespawn respawn)
+    {
 
         // Ya hay 2 de su especie en la mochila (Backpack.maxPerSpecies): se queda donde está
         if (rescuedPenguin == null)

@@ -149,3 +149,7 @@
 - **Especie al azar con hueco (15/12):** `PenguinPickup` con Random Species cambia al rescatar a una especie que quepa; solo no se coge si la mochila está llena.
 - **Pausa (15/12):** `UI/PauseMenu.cs` se crea solo (Esc/P/Start): pantalla congelada con blur ligero y tinte azul, escarcha `Resources/Pausa/Hielo_1..8`, letras `Resources/Pausa/Letras`, botones provisionales Continuar/Opções/Sair do jogo.
 - **Muerte por calor (15/12):** `DeathCause.Heat`; fotogramas `_Sprites/Pinguim/MuerteCalor_1..24` con el menú Degelo → Montar muerte por calor del pingüino.
+- **Pausa más lenta + salida (15/12):** escarcha 0,9 s; al continuar, PAUSA sube/crece/se desvanece y la escarcha se retira (`exitTime` 0,5 s).
+- **Pausa con un solo sprite (15/12):** `Resources/Pausa/Escarcha.png` (antes Hielo_8) con zoom out (`iceStartScale` 1,8 → 1); fondo nítido→desenfocado con fundido; blur sin pixelar (reduce y amplía por pasos).
+- **Guardar pingüino (15/12):** `PlayerAnimator.rescueFrames` (`_Sprites/Pinguim/GuardarPinguino_1..14`, 14 fps) al rescatar en el suelo; bloquea el movimiento mientras dura. Menú Degelo → Montar muerte por calor y guardar pingüino (pone también `heatDeathFrames`).
+- **Rescate con botón (15/12):** E / botón oeste del mando junto al pingüino (solo en el suelo). `PlayerController.PlaceForAction` lo pone a `rescueStandDistance` (0,8) mirándolo; el pingüino se oculta en `rescueHideFrame` (8); `rescueFramesPerSecond` 8 (antes rescueFps).

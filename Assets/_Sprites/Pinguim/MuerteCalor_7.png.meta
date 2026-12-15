@@ -1,0 +1,600 @@
+fileFormatVersion: 2
+guid: 5d22bc2cdc4320044b897b8c0a159cb9
+TextureImporter:
+  internalIDToNameTable:
+  - first:
+      213: 8566638857153942909
+    second: MuerteCalor_7_0
+  - first:
+      213: 7255662836583869074
+    second: MuerteCalor_7_1
+  - first:
+      213: 1969907697791773569
+    second: MuerteCalor_7_2
+  - first:
+      213: 1974628254544628350
+    second: MuerteCalor_7_3
+  - first:
+      213: 474173217808788066
+    second: MuerteCalor_7_4
+  - first:
+      213: -4671705145018780131
+    second: MuerteCalor_7_5
+  - first:
+      213: -1378648428989430615
+    second: MuerteCalor_7_6
+  - first:
+      213: -1398019947382480284
+    second: MuerteCalor_7_7
+  - first:
+      213: -7461258921456750096
+    second: MuerteCalor_7_8
+  - first:
+      213: 6542870392359494252
+    second: MuerteCalor_7_9
+  - first:
+      213: -5784731086663093072
+    second: MuerteCalor_7_10
+  - first:
+      213: -7742332781282106218
+    second: MuerteCalor_7_11
+  - first:
+      213: 1247221398681970296
+    second: MuerteCalor_7_12
+  - first:
+      213: -9013077953943901873
+    second: MuerteCalor_7_13
+  - first:
+      213: 2107632646825396806
+    second: MuerteCalor_7_14
+  - first:
+      213: -1102533951389483713
+    second: MuerteCalor_7_15
+  - first:
+      213: -2188936665085775718
+    second: MuerteCalor_7_16
+  - first:
+      213: -7495171909654601283
+    second: MuerteCalor_7_17
+  externalObjects: {}
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+    sRGBTexture: 1
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  vTOnly: 0
+  ignoreMipmapLimit: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 1
+    aniso: 1
+    mipBias: 0
+    wrapU: 1
+    wrapV: 1
+    wrapW: 1
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 1
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 9
+  spritePivot: {x: 0.4700382, y: 0.05462963}
+  spritePixelsToUnits: 784.2425
+  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteGenerateFallbackPhysicsShape: 1
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  spriteTessellationMethod: 0
+  spriteTessellationDetail: -1
+  spriteGeometrySubdivision: -1
+  textureType: 8
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  swizzle: 50462976
+  cookieLightType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Standalone
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: WebGL
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: MuerteCalor_7_0
+      rect:
+        serializedVersion: 2
+        x: 736
+        y: 1033
+        width: 16
+        height: 22
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d7518bf07a0d2e670800000000000000
+      internalID: 8566638857153942909
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: MuerteCalor_7_1
+      rect:
+        serializedVersion: 2
+        x: 938
+        y: 991
+        width: 40
+        height: 60
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 29aa59068ea41b460800000000000000
+      internalID: 7255662836583869074
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: MuerteCalor_7_2
+      rect:
+        serializedVersion: 2
+        x: 1059
+        y: 1019
+        width: 21
+        height: 25
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 18baf273d94865b10800000000000000
+      internalID: 1969907697791773569
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: MuerteCalor_7_3
+      rect:
+        serializedVersion: 2
+        x: 396
+        y: 53
+        width: 921
+        height: 957
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: e7a059b7fe9476b10800000000000000
+      internalID: 1974628254544628350
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: MuerteCalor_7_4
+      rect:
+        serializedVersion: 2
+        x: 828
+        y: 986
+        width: 29
+        height: 34
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 26a2f71870a949600800000000000000
+      internalID: 474173217808788066
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: MuerteCalor_7_5
+      rect:
+        serializedVersion: 2
+        x: 1251
+        y: 853
+        width: 146
+        height: 117
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d167acf1ce4ca2fb0800000000000000
+      internalID: -4671705145018780131
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: MuerteCalor_7_6
+      rect:
+        serializedVersion: 2
+        x: 1310
+        y: 749
+        width: 26
+        height: 31
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 9a44fe7ee8e0edce0800000000000000
+      internalID: -1378648428989430615
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: MuerteCalor_7_7
+      rect:
+        serializedVersion: 2
+        x: 1328
+        y: 725
+        width: 97
+        height: 124
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 4626b5fc34c399ce0800000000000000
+      internalID: -1398019947382480284
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: MuerteCalor_7_8
+      rect:
+        serializedVersion: 2
+        x: 1424
+        y: 562
+        width: 16
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 0f13b59da88447890800000000000000
+      internalID: -7461258921456750096
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: MuerteCalor_7_9
+      rect:
+        serializedVersion: 2
+        x: 1434
+        y: 358
+        width: 70
+        height: 205
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c62220cc4f1fcca50800000000000000
+      internalID: 6542870392359494252
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: MuerteCalor_7_10
+      rect:
+        serializedVersion: 2
+        x: 387
+        y: 524
+        width: 16
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 0b4794ab9b188bfa0800000000000000
+      internalID: -5784731086663093072
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: MuerteCalor_7_11
+      rect:
+        serializedVersion: 2
+        x: 364
+        y: 493
+        width: 14
+        height: 17
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 69461d62b55bd8490800000000000000
+      internalID: -7742332781282106218
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: MuerteCalor_7_12
+      rect:
+        serializedVersion: 2
+        x: 334
+        y: 424
+        width: 26
+        height: 34
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 87664b801450f4110800000000000000
+      internalID: 1247221398681970296
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: MuerteCalor_7_13
+      rect:
+        serializedVersion: 2
+        x: 1509
+        y: 437
+        width: 19
+        height: 18
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f49e44eaa5d1be280800000000000000
+      internalID: -9013077953943901873
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: MuerteCalor_7_14
+      rect:
+        serializedVersion: 2
+        x: 290
+        y: 320
+        width: 54
+        height: 107
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 64a4b0fb9b0df3d10800000000000000
+      internalID: 2107632646825396806
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: MuerteCalor_7_15
+      rect:
+        serializedVersion: 2
+        x: 258
+        y: 186
+        width: 16
+        height: 23
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f3d3f92763303b0f0800000000000000
+      internalID: -1102533951389483713
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: MuerteCalor_7_16
+      rect:
+        serializedVersion: 2
+        x: 190
+        y: 103
+        width: 47
+        height: 54
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: a90fbb953b55f91e0800000000000000
+      internalID: -2188936665085775718
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: MuerteCalor_7_17
+      rect:
+        serializedVersion: 2
+        x: 235
+        y: 117
+        width: 25
+        height: 49
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: db12d8afbdccbf790800000000000000
+      internalID: -7495171909654601283
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    outline: []
+    customData: 
+    physicsShape: []
+    bones: []
+    spriteID: 5e97eb03825dee720800000000000000
+    internalID: 0
+    vertices: []
+    indices: 
+    edges: []
+    weights: []
+    secondaryTextures: []
+    spriteCustomMetadata:
+      entries: []
+    nameFileIdTable:
+      MuerteCalor_7_0: 8566638857153942909
+      MuerteCalor_7_1: 7255662836583869074
+      MuerteCalor_7_10: -5784731086663093072
+      MuerteCalor_7_11: -7742332781282106218
+      MuerteCalor_7_12: 1247221398681970296
+      MuerteCalor_7_13: -9013077953943901873
+      MuerteCalor_7_14: 2107632646825396806
+      MuerteCalor_7_15: -1102533951389483713
+      MuerteCalor_7_16: -2188936665085775718
+      MuerteCalor_7_17: -7495171909654601283
+      MuerteCalor_7_2: 1969907697791773569
+      MuerteCalor_7_3: 1974628254544628350
+      MuerteCalor_7_4: 474173217808788066
+      MuerteCalor_7_5: -4671705145018780131
+      MuerteCalor_7_6: -1378648428989430615
+      MuerteCalor_7_7: -1398019947382480284
+      MuerteCalor_7_8: -7461258921456750096
+      MuerteCalor_7_9: 6542870392359494252
+  mipmapLimitGroupName: 
+  pSDRemoveMatte: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

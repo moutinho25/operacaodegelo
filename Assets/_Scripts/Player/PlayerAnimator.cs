@@ -119,6 +119,29 @@ public class PlayerAnimator : MonoBehaviour
     [Tooltip("Fotogramas por segundo de la muerte por calor.")]
     [Min(0.1f)] public float heatDeathFps = 12f;
 
+    [Header("Guardar pingüino en el saco")]
+    [Tooltip("Fotogramas de meter a un pingüino rescatado en el saco. Solo en el suelo; mientras dura no se puede mover. Se ponen con el menú Degelo → Montar muerte por calor y guardar pingüino.")]
+    public Sprite[] rescueFrames;
+    [Tooltip("Fotogramas por segundo de guardar pingüino (antes rescueFps).")]
+    [Min(0.1f)] public float rescueFramesPerSecond = 8f;
+    [Tooltip("Distancia (unidades) entre el centro del protagonista y el del pingüino al guardarlo. Se coloca solo a esa distancia para que el saco caiga encima.")]
+    [Min(0f)] public float rescueStandDistance = 0.8f;
+    [Tooltip("Fotograma (empezando en 1) en el que el saco ya está encima y el pingüino desaparece.")]
+    [Min(1)] public int rescueHideFrame = 8;
+    private float rescueTimer = -1f;   // -1 = no está guardando
+
+    public bool HasRescueAnimation => HasFrames(rescueFrames);
+    public float RescueDuration => HasRescueAnimation ? rescueFrames.Length / rescueFramesPerSecond : 0f;
+    public float RescueHideTime => HasRescueAnimation ? (Mathf.Min(rescueHideFrame, rescueFrames.Length) - 1) / rescueFramesPerSecond : 0f;
+
+    // Lo llama PenguinPickup (ya colocado al lado del pingüino y en el suelo)
+    public void PlayRescue()
+    {
+        if (!HasRescueAnimation || controller == null) return;
+        rescueTimer = 0f;
+        controller.LockMovement(RescueDuration);
+    }
+
     // El menú "Degelo → Montar sprites del pingüino" ya iguala el tamaño de todas las animaciones
     // midiendo los dibujos; estos valores son solo para retoques finos (el menú los vuelve a poner a 1).
     [Header("Retoque de tamaño de cada animación (1 = sin cambios)")]
@@ -250,6 +273,7 @@ public class PlayerAnimator : MonoBehaviour
     {
         deathTimer = -1f;
         wakeTimer = -1f;
+        rescueTimer = -1f;
         idleTimer = 0f;
         idleAnimTimer = 0f;
         sleepLooping = false;
@@ -335,6 +359,21 @@ public class PlayerAnimator : MonoBehaviour
         }
 
         PlayerState state = controller.CurrentState;
+
+        // Guardando un pingüino en el saco: una vez y vuelve a lo normal (si cae o salta, se corta)
+        if (rescueTimer >= 0f)
+        {
+            int index = (int)(rescueTimer * rescueFramesPerSecond);
+            if (!IsOnGround(state) || index >= rescueFrames.Length) rescueTimer = -1f;
+            else
+            {
+                rescueTimer += Time.deltaTime;
+                spriteRenderer.sprite = rescueFrames[index];
+                spriteRenderer.flipX = controller.FacingDirection < 0;
+                if (canScaleVisual) spriteRenderer.transform.localScale = baseVisualScale;
+                return;
+            }
+        }
 
         if (state == PlayerState.LedgeClimb || state == PlayerState.LedgeHang)
         {
