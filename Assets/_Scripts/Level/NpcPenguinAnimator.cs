@@ -57,6 +57,16 @@ public class NpcPenguinAnimator : MonoBehaviour
         heightVsPlayer = c.heightVsPlayer;
     }
 
+    // Mientras lo meten en el saco: quieto, sin saludar (lo llama PenguinPickup)
+    private bool held;
+    public void SetHeld(bool value)
+    {
+        held = value;
+        waveTimer = -1f;
+        waitTimer = NextWait();
+        ShowIdle();
+    }
+
     private void Start()
     {
         PenguinPickup pickup = GetComponent<PenguinPickup>();
@@ -111,6 +121,8 @@ public class NpcPenguinAnimator : MonoBehaviour
 
         if (facePlayer && player != null)
             spriteRenderer.flipX = player.position.x < transform.position.x;
+
+        if (held) return;
 
         if (waveTimer < 0f)
         {

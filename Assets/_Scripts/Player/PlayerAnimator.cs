@@ -124,21 +124,71 @@ public class PlayerAnimator : MonoBehaviour
     public Sprite[] rescueFrames;
     [Tooltip("Fotogramas por segundo de guardar pingüino (antes rescueFps).")]
     [Min(0.1f)] public float rescueFramesPerSecond = 8f;
-    [Tooltip("Distancia (unidades) entre el centro del protagonista y el del pingüino al guardarlo. Se coloca solo a esa distancia para que el saco caiga encima.")]
-    [Min(0f)] public float rescueStandDistance = 0.8f;
-    [Tooltip("Fotograma (empezando en 1) en el que el saco ya está encima y el pingüino desaparece.")]
-    [Min(1)] public int rescueHideFrame = 8;
+    // Dónde va el pingüino rescatado en un dibujo concreto de guardar, para que siempre encaje con el saco
+    [System.Serializable]
+    public struct RescuePenguinPose
+    {
+        [Tooltip("X = distancia por delante del protagonista (se invierte sola al mirar a la izquierda). Y = altura sobre sus pies. En unidades.")]
+        public Vector2 offset;
+        [Tooltip("Tamaño del pingüino en este dibujo (1 = el suyo normal). Un poco menos cuando el saco lo aprieta.")]
+        [Min(0.05f)] public float scale;
+
+        public RescuePenguinPose(float x, float y, float scale)
+        {
+            offset = new Vector2(x, y);
+            this.scale = scale;
+        }
+    }
+
+    [Tooltip("Posición del pingüino en cada dibujo de guardar (Element 0 = dibujo 1). Si hay menos que dibujos, se repite la última. El saco lo tapa entero en el dibujo 8 (Element 7).")]
+    public RescuePenguinPose[] rescuePenguinPoses =
+    {
+        new RescuePenguinPose(0.71f, 0f, 1f),
+        new RescuePenguinPose(0.71f, 0f, 1f),
+        new RescuePenguinPose(0.71f, 0f, 1f),
+        new RescuePenguinPose(0.71f, 0f, 1f),
+        new RescuePenguinPose(0.71f, 0f, 1f),
+        new RescuePenguinPose(0.71f, 0f, 1f),
+        new RescuePenguinPose(0.71f, 0.03f, 0.95f),
+        new RescuePenguinPose(0.71f, 0.06f, 0.9f),
+    };
+    [Tooltip("Primer dibujo (empezando en 1) en el que el pingüino YA NO está. Con 9, pasa todo el dibujo 8 escondido debajo del saco y desaparece al recogerlo.")]
+    [Min(2)] public int rescuePenguinGoneFrame = 9;
+    [Tooltip("Orden de capa del pingüino respecto al protagonista mientras lo guarda. Negativo = por debajo del saco.")]
+    public int rescuePenguinOrder = -1;
+    [Tooltip("Segundos que tarda el pingüino en ir de su sitio a la posición del dibujo (suaviza si el suelo no está igual).")]
+    [Min(0f)] public float rescuePenguinBlendTime = 0.15f;
     private float rescueTimer = -1f;   // -1 = no está guardando
 
     public bool HasRescueAnimation => HasFrames(rescueFrames);
     public float RescueDuration => HasRescueAnimation ? rescueFrames.Length / rescueFramesPerSecond : 0f;
-    public float RescueHideTime => HasRescueAnimation ? (Mathf.Min(rescueHideFrame, rescueFrames.Length) - 1) / rescueFramesPerSecond : 0f;
+    public bool IsRescuing => rescueTimer >= 0f;
+    // Dibujo de guardar que se ve ahora mismo (empezando en 1)
+    public int RescueFrame { get; private set; } = 1;
+    // Distancia a la que se coloca el protagonista: la del primer dibujo, así el pingüino no se mueve de su sitio
+    public float RescueStandDistance => RescuePose(1).offset.x;
+
+    private RescuePenguinPose RescuePose(int frame)
+    {
+        if (rescuePenguinPoses == null || rescuePenguinPoses.Length == 0) return new RescuePenguinPose(0.71f, 0f, 1f);
+        return rescuePenguinPoses[Mathf.Clamp(frame - 1, 0, rescuePenguinPoses.Length - 1)];
+    }
+
+    // Posición en el mundo y tamaño del pingüino para el dibujo que se está viendo
+    public void GetRescuePenguinPose(out Vector2 position, out float scale)
+    {
+        RescuePenguinPose pose = RescuePose(RescueFrame);
+        Vector2 feet = spriteRenderer.transform.position;   // el pivote de los dibujos está en los pies
+        position = feet + new Vector2(pose.offset.x * controller.FacingDirection, pose.offset.y);
+        scale = pose.scale;
+    }
 
     // Lo llama PenguinPickup (ya colocado al lado del pingüino y en el suelo)
     public void PlayRescue()
     {
         if (!HasRescueAnimation || controller == null) return;
         rescueTimer = 0f;
+        RescueFrame = 1;
         controller.LockMovement(RescueDuration);
     }
 
@@ -368,6 +418,7 @@ public class PlayerAnimator : MonoBehaviour
             else
             {
                 rescueTimer += Time.deltaTime;
+                RescueFrame = index + 1;
                 spriteRenderer.sprite = rescueFrames[index];
                 spriteRenderer.flipX = controller.FacingDirection < 0;
                 if (canScaleVisual) spriteRenderer.transform.localScale = baseVisualScale;

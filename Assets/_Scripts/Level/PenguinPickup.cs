@@ -109,6 +109,7 @@ public class PenguinPickup : MonoBehaviour
 
     private void OnDisable()
     {
+        EndHeld();
         playerInRange = null;
         rescuing = false;
     }
@@ -145,26 +146,89 @@ public class PenguinPickup : MonoBehaviour
             Collider2D pcCol = pc.GetComponent<Collider2D>();
             float playerX = pcCol != null ? pcCol.bounds.center.x : pc.transform.position.x;
             int side = playerX >= penguinX ? 1 : -1;
-            pc.PlaceForAction(penguinX + side * playerAnim.rescueStandDistance, -side);
+            pc.PlaceForAction(penguinX + side * playerAnim.RescueStandDistance, -side);
             playerAnim.PlayRescue();
+            BeginHeld(playerAnim);
 
+            // Sigue al dibujo del protagonista (no a un reloj aparte): la corrutina continúa después de los Update,
+            // así que el pingüino y el saco cambian siempre en el mismo fotograma de pantalla.
             float t = 0f;
-            while (t < playerAnim.RescueHideTime)
+            while (playerAnim.IsRescuing && playerAnim.RescueFrame < playerAnim.rescuePenguinGoneFrame)
             {
-                if (respawn != null && respawn.IsDead) { rescuing = false; yield break; }
+                if (respawn != null && respawn.IsDead) { EndHeld(); rescuing = false; yield break; }
+                FollowSack(playerAnim, t);
                 yield return null;
                 t += Time.deltaTime;
             }
+            EndHeld();   // su sitio de siempre, por si se pierde y vuelve a aparecer (aquí ya se oculta)
         }
         rescuing = false;
         DoRescue(backpack, respawn);
     }
 
-    // Centro horizontal del dibujo del pingüino (o del objeto si no tiene dibujo)
+    // Dibujo del pingüino que se ve (el del hijo Visual). Puede no haber.
+    private SpriteRenderer VisibleRenderer()
+    {
+        NpcPenguinAnimator anim = GetComponent<NpcPenguinAnimator>();
+        if (anim != null && anim.spriteRenderer != null) return anim.spriteRenderer;
+        foreach (SpriteRenderer sr in GetComponentsInChildren<SpriteRenderer>())
+            if (sr.enabled) return sr;
+        return null;
+    }
+
+    // Centro horizontal del pingüino: su pivote (los pies), que no cambia aunque esté saludando
     private float CenterX()
     {
-        SpriteRenderer sr = GetComponentInChildren<SpriteRenderer>();
-        return sr != null ? sr.bounds.center.x : transform.position.x;
+        SpriteRenderer sr = VisibleRenderer();
+        return sr != null ? sr.transform.position.x : transform.position.x;
+    }
+
+    // --- Pingüino acompañando al saco mientras lo guardan (solo se mueve el dibujo, no el trigger) ---
+    private SpriteRenderer held;        // null = no lo están guardando
+    private Vector3 heldRestPosition;   // local
+    private Vector3 heldRestScale;
+    private int heldRestOrder;
+    private int heldRestLayer;
+
+    private void BeginHeld(PlayerAnimator playerAnim)
+    {
+        held = VisibleRenderer();
+        // Si el dibujo está en el propio objeto, no se mueve (movería también el trigger)
+        if (held != null && held.transform == transform) held = null;
+        if (held == null) return;
+
+        heldRestPosition = held.transform.localPosition;
+        heldRestScale = held.transform.localScale;
+        heldRestOrder = held.sortingOrder;
+        heldRestLayer = held.sortingLayerID;
+        held.sortingLayerID = playerAnim.spriteRenderer.sortingLayerID;
+        held.sortingOrder = playerAnim.spriteRenderer.sortingOrder + playerAnim.rescuePenguinOrder;
+
+        NpcPenguinAnimator anim = GetComponent<NpcPenguinAnimator>();
+        if (anim != null) anim.SetHeld(true);   // sin saludar: el ala asomaría por fuera del saco
+    }
+
+    private void FollowSack(PlayerAnimator playerAnim, float time)
+    {
+        if (held == null) return;
+        playerAnim.GetRescuePenguinPose(out Vector2 target, out float scale);
+        Vector3 rest = held.transform.parent.TransformPoint(heldRestPosition);
+        float blend = playerAnim.rescuePenguinBlendTime > 0f ? Mathf.Clamp01(time / playerAnim.rescuePenguinBlendTime) : 1f;
+        held.transform.position = Vector3.Lerp(rest, new Vector3(target.x, target.y, rest.z), blend);
+        held.transform.localScale = new Vector3(heldRestScale.x * scale, heldRestScale.y * scale, heldRestScale.z);
+    }
+
+    private void EndHeld()
+    {
+        if (held == null) return;
+        held.transform.localPosition = heldRestPosition;
+        held.transform.localScale = heldRestScale;
+        held.sortingOrder = heldRestOrder;
+        held.sortingLayerID = heldRestLayer;
+        held = null;
+
+        NpcPenguinAnimator anim = GetComponent<NpcPenguinAnimator>();
+        if (anim != null) anim.SetHeld(false);
     }
 
     private void DoRescue(Backpack backpack, PlayerRespawn respawn)
