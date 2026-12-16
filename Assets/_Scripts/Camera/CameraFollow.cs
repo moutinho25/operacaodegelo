@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Serialization;
 
@@ -17,8 +17,8 @@ public class CameraFollow : MonoBehaviour
              "Sustituye al Size del componente Camera, que se sobrescribe con este valor.")]
     [Min(1f)] public float cameraSize = 3f;
 
-    [Tooltip("Parte de la pantalla que queda por debajo del jugador (0.7 = 70 % abajo, 30 % arriba).")]
-    [Range(0.5f, 0.95f)] public float viewBelowFraction = 0.7f;
+    [Tooltip("Parte de la pantalla que queda por debajo del jugador (0.7 = 70 % abajo, 30 % arriba). 0.5 = en el centro; menos de 0.5 = se ve más por arriba.")]
+    [Range(0.1f, 0.95f)] public float viewBelowFraction = 0.7f;
 
     [Tooltip("Seguir también al jugador en horizontal.")]
     public bool followX = true;

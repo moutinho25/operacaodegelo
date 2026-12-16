@@ -24,13 +24,28 @@ public class GameAudio : MonoBehaviour
     [Tooltip("Segundos del fundido entre una música y otra.")]
     [Min(0.01f)] public float musicFade = 1.5f;
 
+    [Header("Ambiente")]
+    [Tooltip("Sonido de fondo del lugar (cueva), en bucle por debajo de la música. Vacío = Resources/Ambiente/(nombre de la escena) y, si no hay, Caverna.")]
+    public AudioClip ambienceClip;
+    [Tooltip("Volumen del ambiente. También le afecta el volumen de Sons de las opciones.")]
+    [Range(0f, 1f)] public float ambienceVolume = 0.5f;
+
     [Header("Jugador")]
+    [Tooltip("Pasos, uno por pisada y en orden (1, 2, 3, 4, 1...). Vacío = Resources/Pasos. Si hay pasos, el bucle de andar no suena.")]
+    public AudioClip[] footsteps;
+    [Range(0f, 1f)] public float footstepVolume = 0.35f;
     public AudioClip walkLoop;
     [Range(0f, 1f)] public float walkVolume = 0.6f;
     public AudioClip slideLoop;
     [Range(0f, 1f)] public float slideVolume = 0.6f;
     public AudioClip jump;
     [Range(0f, 1f)] public float jumpVolume = 0.7f;
+    [Tooltip("Quejidos del pingüino: en cada salto suena uno al azar junto al sonido de salto, sin repetir el anterior. Vacío = Resources/Quejidos.")]
+    public AudioClip[] jumpVoices;
+    [Range(0f, 1f)] public float jumpVoiceVolume = 0.6f;
+    [Tooltip("Al agarrarse a una esquina. Vacío = el mismo sonido del salto.")]
+    public AudioClip ledgeGrab;
+    [Range(0f, 1f)] public float ledgeGrabVolume = 0.7f;
     public AudioClip land;
     [Range(0f, 1f)] public float landVolume = 0.7f;
     [Tooltip("Altura mínima de caída (unidades) para que suene el aterrizaje.")]
@@ -54,6 +69,10 @@ public class GameAudio : MonoBehaviour
     [Range(0f, 1f)] public float fallDeathVolume = 0.8f;
     [Tooltip("Fotograma (empezando en 1) de la muerte por caída en el que empieza su sonido. 1 = al estrellarse.")]
     [Min(1)] public int fallDeathFrame = 1;
+    public AudioClip heatDeath;
+    [Range(0f, 1f)] public float heatDeathVolume = 0.8f;
+    [Tooltip("Fotograma (empezando en 1) de la muerte por calor en el que empieza su sonido.")]
+    [Min(1)] public int heatDeathFrame = 1;
 
     [Header("Mochila e interfaz")]
     public AudioClip openBackpack;
@@ -69,8 +88,15 @@ public class GameAudio : MonoBehaviour
     public PlayerController player;
     public BackpackUI backpackUI;
 
-    private AudioSource musicA, musicB, musicIntro, walkSrc, slideSrc, sleepSrc, combSrc, sfxSrc, jumpSrc, deathSrc;
-    private float jumpStart, spikeStart, fallStart;   // silencio inicial de cada archivo, que se salta
+    private AudioSource ambienceSrc, musicA, musicB, musicIntro, walkSrc, slideSrc, sleepSrc, combSrc, sfxSrc, jumpSrc, deathSrc;
+    private PlayerAnimator playerAnim;
+    private AudioSource[] stepSrcs;   // uno por paso: el final de uno se puede solapar con el siguiente
+    private float[] stepStarts;
+    private int nextStep;
+    private AudioSource voiceSrc;
+    private float[] voiceStarts;
+    private int lastVoice = -1;
+    private float slideStart, ledgeGrabStart, jumpStart, spikeStart, fallStart, heatStart;   // silencio inicial de cada archivo, que se salta
     private PlayerRespawn respawn;
     private Collider2D playerCol;
     private Backpack backpack;
@@ -86,6 +112,10 @@ public class GameAudio : MonoBehaviour
         musicA = NewSource("Música nivel", levelMusic, true);
         musicB = NewSource("Música checkpoint", checkpointMusic, true);
         musicIntro = NewSource("Música vídeo", introMusic, true);
+        // Cada nivel puede tener el suyo: Resources/Ambiente/<nombre de la escena>; si no hay, el de la cueva
+        if (ambienceClip == null) ambienceClip = Resources.Load<AudioClip>("Ambiente/" + gameObject.scene.name);
+        if (ambienceClip == null) ambienceClip = Resources.Load<AudioClip>("Ambiente/Caverna");
+        ambienceSrc = NewSource("Ambiente", ambienceClip, true);
         walkSrc = NewSource("Andar", walkLoop, true);
         slideSrc = NewSource("Deslizar", slideLoop, true);
         sleepSrc = NewSource("Dormir", sleepLoop, true);
@@ -95,13 +125,50 @@ public class GameAudio : MonoBehaviour
         jumpSrc = NewSource("Saltar", null, false);
         deathSrc = NewSource("Muerte", null, false);
         LoadDeathSounds();
+        LoadFootsteps();
+        LoadJumpVoices();
+    }
+
+    private void LoadFootsteps()
+    {
+        if (footsteps == null || footsteps.Length == 0)
+        {
+            List<AudioClip> found = new List<AudioClip>();
+            for (int i = 1; i <= 20; i++)
+            {
+                AudioClip c = Resources.Load<AudioClip>("Pasos/Paso_" + i);
+                if (c == null) break;
+                found.Add(c);
+            }
+            footsteps = found.ToArray();
+        }
+        stepSrcs = new AudioSource[footsteps.Length];
+        stepStarts = new float[footsteps.Length];
+        for (int i = 0; i < footsteps.Length; i++)
+        {
+            stepSrcs[i] = NewSource("Paso", footsteps[i], false);
+            stepStarts[i] = PauseMenu.FindSoundStart(footsteps[i]);
+        }
+    }
+
+    // Una pisada: el siguiente sonido de la lista, y al acabar vuelve al primero
+    private void HandleFootstep()
+    {
+        if (footsteps.Length == 0 || !player.IsGrounded) return;
+        PlayFrom(stepSrcs[nextStep], footsteps[nextStep], footstepVolume, stepStarts[nextStep]);
+        nextStep = (nextStep + 1) % footsteps.Length;
     }
 
     private void LoadDeathSounds()
     {
         if (spikeDeath == null) spikeDeath = Resources.Load<AudioClip>("Muertes/MuertePinchos");
         if (fallDeath == null) fallDeath = Resources.Load<AudioClip>("Muertes/MuerteCaida");
+        if (ledgeGrab == null) ledgeGrab = jump;
+        slideStart = PauseMenu.FindSoundStart(slideLoop);
         jumpStart = PauseMenu.FindSoundStart(jump);
+        ledgeGrabStart = ledgeGrab == jump ? jumpStart : PauseMenu.FindSoundStart(ledgeGrab);
+        if (heatDeath == null) heatDeath = Resources.Load<AudioClip>("Muertes/MuerteCalor");
+        heatStart = PauseMenu.FindSoundStart(heatDeath);
         spikeStart = PauseMenu.FindSoundStart(spikeDeath);
         fallStart = PauseMenu.FindSoundStart(fallDeath);
     }
@@ -128,6 +195,11 @@ public class GameAudio : MonoBehaviour
         {
             float delay = anim != null && anim.HasSpikeDeathAnimation ? (spikeExplosionFrame - 1) / anim.spikeDeathFps : 0f;
             StartCoroutine(PlayDeath(spikeDeath, spikeDeathVolume, spikeStart, delay));
+        }
+        else if (respawn.LastDeathCause == DeathCause.Heat)
+        {
+            float delay = anim != null && anim.DeathAnimationDuration(DeathCause.Heat) >= 0f ? (heatDeathFrame - 1) / anim.heatDeathFps : 0f;
+            StartCoroutine(PlayDeath(heatDeath, heatDeathVolume, heatStart, delay));
         }
     }
 
@@ -161,6 +233,9 @@ public class GameAudio : MonoBehaviour
             backpack = player.GetComponentInParent<Backpack>();
             if (backpack == null) backpack = FindAnyObjectByType<Backpack>();
             player.OnJumped += HandleJumped;
+            player.OnStateChanged += HandleStateChanged;
+            playerAnim = player.GetComponentInChildren<PlayerAnimator>();
+            if (playerAnim != null) playerAnim.OnFootstep += HandleFootstep;
             if (respawn != null) { respawn.OnLanded += HandleLanded; respawn.OnDied += HandleDied; }
         }
         if (backpack != null) backpack.OnPenguinPurged += HandlePurged;
@@ -168,18 +243,55 @@ public class GameAudio : MonoBehaviour
 
         if (levelMusic != null) { musicA.volume = musicVolume * SoundOptions.EffectiveMusic; musicA.Play(); }
         if (checkpointMusic != null) musicB.Play();
+        if (ambienceClip != null) ambienceSrc.Play();
         foreach (AudioSource s in new[] { walkSrc, slideSrc, sleepSrc })
             if (s.clip != null) s.Play();
     }
 
     private void OnDestroy()
     {
-        if (player != null) player.OnJumped -= HandleJumped;
+        if (playerAnim != null) playerAnim.OnFootstep -= HandleFootstep;
+        if (player != null) { player.OnJumped -= HandleJumped; player.OnStateChanged -= HandleStateChanged; }
         if (respawn != null) { respawn.OnLanded -= HandleLanded; respawn.OnDied -= HandleDied; }
         if (backpack != null) backpack.OnPenguinPurged -= HandlePurged;
     }
 
-    private void HandleJumped() => PlayFrom(jumpSrc, jump, jumpVolume, jumpStart);
+    private void HandleJumped()
+    {
+        PlayFrom(jumpSrc, jump, jumpVolume, jumpStart);
+
+        // Quejido al azar, distinto del último
+        if (jumpVoices.Length == 0) return;
+        int i = Random.Range(0, jumpVoices.Length);
+        if (i == lastVoice) i = (i + Random.Range(1, jumpVoices.Length)) % jumpVoices.Length;
+        lastVoice = i;
+        PlayFrom(voiceSrc, jumpVoices[i], jumpVoiceVolume, voiceStarts[i]);
+    }
+
+    private void LoadJumpVoices()
+    {
+        if (jumpVoices == null || jumpVoices.Length == 0)
+        {
+            List<AudioClip> found = new List<AudioClip>();
+            for (int i = 1; i <= 20; i++)
+            {
+                AudioClip c = Resources.Load<AudioClip>("Quejidos/Salto_" + i);
+                if (c == null) break;
+                found.Add(c);
+            }
+            jumpVoices = found.ToArray();
+        }
+        voiceSrc = NewSource("Quejido", null, false);
+        voiceStarts = new float[jumpVoices.Length];
+        for (int i = 0; i < jumpVoices.Length; i++) voiceStarts[i] = PauseMenu.FindSoundStart(jumpVoices[i]);
+    }
+
+    // Agarrarse a una esquina: suena una vez al quedarse colgado
+    private void HandleStateChanged(PlayerState previous, PlayerState next)
+    {
+        if (next == PlayerState.LedgeHang && previous != PlayerState.LedgeClimb)
+            PlayFrom(jumpSrc, ledgeGrab, ledgeGrabVolume, ledgeGrabStart);
+    }
 
     private void HandleLanded(float fallen)
     {
@@ -199,6 +311,7 @@ public class GameAudio : MonoBehaviour
     {
         float dt = Time.unscaledDeltaTime;
         UpdateMusic(dt);
+        UpdateAmbience(dt);
         UpdatePlayerLoops(dt);
         UpdateBackpack();
         UpdateClicks();
@@ -227,6 +340,14 @@ public class GameAudio : MonoBehaviour
         if (checkpointMusic != null) musicB.volume = musicVolume * SoundOptions.EffectiveMusic * checkpointBlend;
     }
 
+    // Ambiente de la cueva: siempre por debajo de la música, menos durante el vídeo de introducción
+    private void UpdateAmbience(float dt)
+    {
+        if (ambienceClip == null) return;
+        float target = IntroVideo.Current != null ? 0f : ambienceVolume * SoundOptions.SfxVolume;
+        ambienceSrc.volume = Mathf.MoveTowards(ambienceSrc.volume, target, dt / musicFade);
+    }
+
     private bool InCheckpoint()
     {
         if (playerCol == null || checkpoints == null) return false;
@@ -247,8 +368,11 @@ public class GameAudio : MonoBehaviour
         PlayerState state = player != null ? player.CurrentState : PlayerState.Idle;
         bool asleep = active && player.IsAsleep;
 
-        Fade(walkSrc, active && state == PlayerState.Walk && player.IsGrounded ? walkVolume : 0f, dt);
-        Fade(slideSrc, active && state == PlayerState.WallSlide ? slideVolume : 0f, dt);
+        Fade(walkSrc, footsteps.Length == 0 && active && state == PlayerState.Walk && player.IsGrounded ? walkVolume : 0f, dt);
+        // Deslizar: cada vez empieza desde el principio del audio (si aún se oía el anterior, sigue)
+        bool sliding = active && state == PlayerState.WallSlide;
+        if (sliding && slideLoop != null && slideSrc.volume <= 0f) slideSrc.time = slideStart;
+        Fade(slideSrc, sliding ? slideVolume : 0f, dt);
         Fade(sleepSrc, asleep ? sleepVolume : 0f, dt);
 
         // Peinarse: una vez por cada rato quieto, antes de dormirse

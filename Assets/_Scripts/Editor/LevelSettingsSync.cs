@@ -27,7 +27,7 @@ public static class LevelSettingsSync
     static readonly string[] PerLevel =
     {
         "CameraFollow.limit", "CameraFollow.visibleMargin", "CameraFollow.min", "CameraFollow.max",
-        "GameAudio.levelMusic", "PlayerRespawn.currentCheckpoint", "PlayerRespawn.isDead",
+        "GameAudio.levelMusic", "GameAudio.ambienceClip", "PlayerRespawn.currentCheckpoint", "PlayerRespawn.isDead",
         "Backpack.penguins", "TraitUnlocks.unlocked",
     };
 

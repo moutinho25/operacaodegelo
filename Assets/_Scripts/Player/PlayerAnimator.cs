@@ -16,6 +16,18 @@ public class PlayerAnimator : MonoBehaviour
     public Sprite[] walkFrames;
     [Tooltip("Fotogramas por segundo de la animación de caminar.")]
     [Min(0.1f)] public float walkFps = 10f;
+    [Tooltip("Fotogramas de andar (empezando en 1) en los que un pie toca el suelo: ahí suena cada paso.")]
+    public int[] footstepFrames = { 3, 6 };
+    // Aviso de cada pisada (lo usa GameAudio)
+    public event System.Action OnFootstep;
+    private int lastWalkFrame = -1;
+
+    private void CheckFootstep()
+    {
+        if (frameIndex == lastWalkFrame) return;
+        lastWalkFrame = frameIndex;
+        if (footstepFrames != null && System.Array.IndexOf(footstepFrames, frameIndex + 1) >= 0) OnFootstep?.Invoke();
+    }
 
     [Header("Quieto")]
     [Tooltip("Sprite cuando está quieto y no hay dibujos de respirar. Si se deja vacío, se usa el primer fotograma de caminar.")]
@@ -432,6 +444,8 @@ public class PlayerAnimator : MonoBehaviour
             return;
         }
 
+        if (state != PlayerState.Walk) lastWalkFrame = -1;
+
         bool onWall = state == PlayerState.WallSlide && (HasFrames(wallGrabFrames) || HasFrames(wallSlideFrames));
 
         // Time.deltaTime vale 0 con la mochila abierta, así que la animación también se pausa
@@ -471,6 +485,7 @@ public class PlayerAnimator : MonoBehaviour
         else if (state == PlayerState.Walk && HasFrames(walkFrames))
         {
             sprite = Loop(walkFrames, walkFps, dt);
+            CheckFootstep();
         }
         else if (state == PlayerState.Idle)
         {

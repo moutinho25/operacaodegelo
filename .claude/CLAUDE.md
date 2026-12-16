@@ -166,3 +166,17 @@
 - **Sonidos de muerte y salto (15/12):** `Resources/Muertes/MuertePinchos` (suena en el fotograma `spikeExplosionFrame` 6) y `MuerteCaida` (sustituye al aterrizaje); `Saltar.mp3` cambiado (el anterior en `_antiguo`). Falta sonido de muerte por calor.
 - **Sonido de caída ajustable (15/12):** `GameAudio.fallDeathFrame` (1 = al estrellarse).
 - **Nivel 1 → Nivel 2 automático (15/12):** `Editor/LevelSettingsSync`: al guardar Nivel1, lo que haya CAMBIADO en Jugador, cámara, Sonido e interfaz pasa a Nivel2 (no el escenario ni `PerLevel`: límites de cámara, música del nivel). Menús Degelo para apagarlo o copiarlo todo.
+- **Salto (15/12):** `Saltar.mp3` = entrega `AUDIOS/SALTO NUEVO.mp3` (0,37 s).
+- **Sonido al agarrarse a una esquina (15/12):** `GameAudio.ledgeGrab` (vacío = el del salto), al entrar en LedgeHang.
+- **Pasos (15/12):** `Resources/Pasos/Paso_1..4` en orden, uno por pisada (`PlayerAnimator.footstepFrames` 3 y 6 → `OnFootstep`); sustituyen al bucle de andar. Volumen `GameAudio.footstepVolume`.
+- **Deslizar (15/12):** `Deslizar.mp3` = `AUDIOS/DESLIZAR NUEVO.mp3` (7,9 s; el anterior en `_antiguo`); empieza desde el principio en cada deslizamiento.
+- **Quejidos de salto (15/12):** `Resources/Quejidos/Salto_1..3`, uno al azar por salto sin repetir el anterior, junto al sonido de salto (`GameAudio.jumpVoiceVolume`).
+- **Sonido de muerte por calor (16/12):** `Resources/Muertes/MuerteCalor`; `GameAudio.heatDeathFrame` (1) y `heatDeathVolume`.
+- **Menú sobre el vídeo (16/12):** la primera vez, el fondo del menú principal es el primer fotograma del vídeo (`IntroVideo.Create` en `MainMenuStartup`, sin blur ni escarcha) y Jogar lo pone en marcha (`Begin`). Ya visto, el fondo vuelve a ser el último checkpoint.
+
+- **Ambiente de cueva (16/12):** `Resources/Ambiente/Caverna.wav` (3 min en bucle sin corte, sacados del audio de 10 h de `AUDIOS` y con el volumen subido), bajo la música en los dos niveles; `GameAudio.ambienceVolume` (0.5), slider Sons. No meter los originales de 582 MB en `Assets`.
+- **Menú en silencio y música al 10 % (16/12):** `MainMenuStartup` deja `AudioListener.volume` a 0 hasta pulsar algo del menú; música por defecto 10 % (`SoundOptions.DefaultMusic`); fondo del menú = segundo fotograma del vídeo (`IntroVideo.HoldFrame`).
+- **Pantalla de inicio (16/12), sustituye al menú sobre el vídeo:** solo la primera vez, `StartScreen` (vídeo parado en el segundo 1, nieve `SnowOverlay`, escarcha, título, "Prima qualquer tecla para começar") → vídeo desde el segundo 1 (`IntroVideo.StartTime`) → menú principal normal. Todo lo encadena `MainMenuStartup`.
+- **Cámara (16/12):** `CameraFollow.viewBelowFraction` baja ahora hasta 0.1 (antes mínimo 0.5), para poder ver más por arriba del jugador.
+- **Ambiente del Nivel 2 (16/12):** `Resources/Ambiente/Nivel2.wav` (3 min en bucle de `SONIDO DE FONDO NIVEL 2 (2)`). `GameAudio` busca `Ambiente/<nombre de la escena>` y, si no hay, `Caverna`.
+- **Campo `ambience` → `GameAudio.ambienceClip` (16/12):** renombrado para soltar el audio de la cueva que estaba asignado a mano en Nivel2. Vacío = el de cada nivel.

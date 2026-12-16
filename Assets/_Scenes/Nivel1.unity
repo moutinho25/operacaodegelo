@@ -1909,6 +1909,7 @@ MonoBehaviour:
   - {fileID: 21300000, guid: 666ceff86894dcf44a2cb504e1cf9000, type: 3}
   - {fileID: 21300000, guid: 1503c32e0398350468bcc60c516db637, type: 3}
   walkFps: 10
+  footstepFrames: 0300000006000000i
   idleSprite: {fileID: 21300000, guid: c3b24d754e666e7419dfd08cf76140cb, type: 3}
   idleFrames:
   - {fileID: 21300000, guid: 2539565b68439a243b78ee72c2e67928, type: 3}
@@ -7682,7 +7683,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::CameraFollow
   target: {fileID: 197153637}
   cameraSize: 2.9
-  viewBelowFraction: 0.5
+  viewBelowFraction: 0.3
   followX: 1
   smoothTimeX: 0.15
   smoothTimeY: 0.1
@@ -8906,14 +8907,22 @@ MonoBehaviour:
   levelMusic: {fileID: 8300000, guid: 529e90bc3f5d9404e9fbf8a8fef777bb, type: 3}
   checkpointMusic: {fileID: 8300000, guid: caa560a6bdf24d241af42c0cb95dfc35, type: 3}
   introMusic: {fileID: 8300000, guid: 7fa4ca03f1a1ebf4c804fd6db757079b, type: 3}
-  musicVolume: 0.45
+  musicVolume: 0.363
   musicFade: 1.5
+  ambience: {fileID: 0}
+  ambienceVolume: 0.021
+  footsteps: []
+  footstepVolume: 0.35
   walkLoop: {fileID: 8300000, guid: dce2c7e37e4f3a04ea86c54ec62b56dc, type: 3}
   walkVolume: 0.121
   slideLoop: {fileID: 8300000, guid: db05f1d19d5a2144783f66d46dfaaf8a, type: 3}
   slideVolume: 0.692
   jump: {fileID: 8300000, guid: edac61f416a84c7408fd56d6040f4650, type: 3}
   jumpVolume: 0.385
+  jumpVoices: []
+  jumpVoiceVolume: 0.6
+  ledgeGrab: {fileID: 0}
+  ledgeGrabVolume: 0.7
   land: {fileID: 8300000, guid: 420983e94a86b3642a737cc6d4453284, type: 3}
   landVolume: 0.251
   minLandHeight: 0.3
@@ -8929,6 +8938,9 @@ MonoBehaviour:
   fallDeath: {fileID: 0}
   fallDeathVolume: 0.502
   fallDeathFrame: 1
+  heatDeath: {fileID: 0}
+  heatDeathVolume: 0.8
+  heatDeathFrame: 1
   openBackpack: {fileID: 8300000, guid: 9e373b9247ecc184ca7dbbd4500e3fa4, type: 3}
   backpackVolume: 0.7
   purge: {fileID: 8300000, guid: 60d4f3c5e084462429e343ff321cfc43, type: 3}

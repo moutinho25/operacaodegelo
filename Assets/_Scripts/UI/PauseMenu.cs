@@ -105,10 +105,11 @@ public class PauseMenu : MonoBehaviour
         : lettersImage != null ? lettersImage.rectTransform : null;
     private Vector2 TitleRestPos => mainMode ? new Vector2(0f, mainTitleY) : lettersRestPos;
 
-    // True con la pausa o el menú principal abiertos (la mochila no se abre entonces)
-    public static bool AnyOpen { get; private set; }
+    // True con la pausa, el menú principal o la pantalla de inicio y su vídeo (la mochila no se abre entonces)
+    public static bool AnyOpen => menuOpen || MainMenuStartup.Busy;
+    private static bool menuOpen;
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    private static void ResetStatics() => AnyOpen = false;
+    private static void ResetStatics() => menuOpen = false;
 
     private void SetTitleAlpha(float a)
     {
@@ -162,8 +163,6 @@ public class PauseMenu : MonoBehaviour
         iceImage.color = new Color(1f, 1f, 1f, alpha);
     }
     private OptionsPanel options;
-    private bool introPlaying;
-    private int introEndFrame = -1;   // el Esc que salta el vídeo no debe abrir además la pausa
     private RenderTexture blurTexture;
 
     private Coroutine routine;
@@ -212,7 +211,7 @@ public class PauseMenu : MonoBehaviour
     private void Update()
     {
         UpdateSoundFade();
-        if (introPlaying || Time.frameCount == introEndFrame || !pauseAction.WasPressedThisFrame()) return;
+        if (!pauseAction.WasPressedThisFrame()) return;
         if (options != null && options.gameObject.activeInHierarchy) { HideOptions(); return; }   // Esc cierra las opciones
         if (mainMode) return;   // en el menú principal Esc no hace nada más
         if (IsPaused) Resume();
@@ -222,7 +221,7 @@ public class PauseMenu : MonoBehaviour
     // No se pausa con la mochila abierta ni durante el paso de nivel
     private bool CanPause()
     {
-        if (LevelTransition.Busy) return false;
+        if (LevelTransition.Busy || MainMenuStartup.Busy) return false;
         foreach (BackpackUI ui in FindObjectsByType<BackpackUI>(FindObjectsSortMode.None))
             if (ui.IsOpen) return false;
         return true;
@@ -232,7 +231,7 @@ public class PauseMenu : MonoBehaviour
     {
         if (IsPaused) return;
         IsPaused = true;
-        AnyOpen = true;
+        menuOpen = true;
         timeScaleBefore = Time.timeScale;
         Time.timeScale = 0f;
         AudioListener.pause = true;
@@ -311,7 +310,7 @@ public class PauseMenu : MonoBehaviour
         routine = null;
         closing = false;
         IsPaused = false;
-        AnyOpen = false;
+        menuOpen = false;
         mainMode = false;
         Time.timeScale = timeScaleBefore;
         AudioListener.pause = false;
@@ -454,7 +453,7 @@ public class PauseMenu : MonoBehaviour
         }
 
         // Menú principal: título y sus botones (LayoutMainButtons los coloca)
-        BuildTitle();
+        titleGroup = MakeTitle(root.transform);
         mainButtons.Add(MakeButton("Continuar", 0f, StartGame, root.transform));
         newGameButton = MakeButton("Novo jogo", 0f, NewGame, root.transform);
         mainButtons.Add(newGameButton);
@@ -469,12 +468,12 @@ public class PauseMenu : MonoBehaviour
     private GameObject newGameButton;
 
     // Título de texto con borde oscuro: ocho copias desplazadas debajo y la clara encima
-    private void BuildTitle()
+    public CanvasGroup MakeTitle(Transform parent)
     {
         GameObject go = new GameObject("Título", typeof(RectTransform), typeof(CanvasGroup));
-        go.transform.SetParent(root.transform, false);
-        titleGroup = go.GetComponent<CanvasGroup>();
-        titleGroup.blocksRaycasts = false;
+        go.transform.SetParent(parent, false);
+        CanvasGroup group = go.GetComponent<CanvasGroup>();
+        group.blocksRaycasts = false;
         ((RectTransform)go.transform).anchoredPosition = new Vector2(0f, mainTitleY);
         for (int i = 0; i <= 8; i++)
         {
@@ -487,6 +486,7 @@ public class PauseMenu : MonoBehaviour
             float angle = i * Mathf.PI / 4f;
             t.rectTransform.anchoredPosition = top ? Vector2.zero : new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * 6f;
         }
+        return group;
     }
 
     private void ShowTitle(bool show)
@@ -535,7 +535,7 @@ public class PauseMenu : MonoBehaviour
         return g;
     }
 
-    private static RawImage Covering(string name, Transform parent, Texture2D tex)
+    public static RawImage Covering(string name, Transform parent, Texture2D tex)
     {
         RawImage img = FullScreen<RawImage>(name, parent);
         img.texture = tex;
@@ -587,7 +587,7 @@ public class PauseMenu : MonoBehaviour
     }
 
     // Los botones necesitan un EventSystem; si la escena no tiene, se crea uno
-    private void EnsureEventSystem()
+    public void EnsureEventSystem()
     {
         if (EventSystem.current != null || FindAnyObjectByType<EventSystem>() != null) return;
         GameObject es = new GameObject("EventSystem (pausa)", typeof(EventSystem), typeof(InputSystemUIInputModule));
@@ -602,23 +602,15 @@ public class PauseMenu : MonoBehaviour
     }
 
     // Continuar / Jogar del menú principal
-    private void StartGame() => PlayIntroThen(Resume);
+    private void StartGame() => Resume();
 
     // Novo jogo: borra el guardado y empieza desde el primer nivel
-    private void NewGame() => PlayIntroThen(() =>
+    private void NewGame()
     {
+        if (closing) return;
         SaveGame.Clear();
         CloseNow();
         UnityEngine.SceneManagement.SceneManager.LoadScene(0);
-    });
-
-    // La primera vez que se juega sale antes el vídeo (si hay); el juego sigue parado mientras tanto
-    private void PlayIntroThen(System.Action next)
-    {
-        if (introPlaying || closing) return;
-        if (!IntroVideo.ShouldPlay) { next(); return; }
-        introPlaying = true;
-        IntroVideo.Play(this, () => { introPlaying = false; introEndFrame = Time.frameCount; next(); });
     }
 
     private void ShowOptions()
