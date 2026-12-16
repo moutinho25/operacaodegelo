@@ -29,11 +29,14 @@ public static class RespawnZoneSetup
     // Punto del suelo de la repisa (unidades locales del dibujo) que va en el borde de abajo del cuadrado
     static readonly Vector2 FloorPoint = new Vector2(2.52f, 2.88f);
 
+    // Hasta dónde baja la roca de la repisa (el dibujo del 16/12 acaba más arriba, en el suelo de piedra de la pieza 2)
+    public const float BottomY = -11.6f;
+
     public static readonly float[] Platform =
     {
         -6.98f, 2.88f, 20.47f, 2.88f, 20.47f, 1.48f, 20.46f, 0.48f, 19.63f, -0.52f, 19.17f, -1.52f, 18.59f, -2.52f,
         17.94f, -3.52f, 17.62f, -4.52f, 17.4f, -6.52f, 17.32f, -8.52f, 17.3f, -9.52f, 17.21f, -10.52f, 17.03f, -11.52f,
-        16.97f, -13.52f, 8.51f, -14.82f, -2.87f, -14.82f, -3.02f, -13.52f, -3.3f, -12.52f, -3.49f, -11.52f, -3.24f, -10.52f,
+        16.97f, BottomY, 8.51f, BottomY, -2.87f, BottomY, -3.02f, BottomY, -3.3f, BottomY, -3.49f, -11.52f, -3.24f, -10.52f,
         -0.48f, -9.52f, 0.14f, -8.52f, 0.32f, -6.52f, 0.36f, -4.52f, -0.7f, -3.52f, -1.99f, -2.52f, -3.58f, -1.52f,
         -5.04f, -0.52f, -5.6f, 0.48f, -6.43f, 1.48f, -6.9f, 2.48f
     };
@@ -146,6 +149,60 @@ public static class RespawnZoneSetup
             "\nSuelo de la repisa sólido y plano; la tienda y el pico son decorado.\n\nGuarda la escena con Ctrl+S.", "OK");
     }
 
+    // Vuelve a poner el dibujo de la plataforma inicial en el Nivel 2 si se ha borrado (16/12): mismo sitio y escala
+    // que "Arte Nivel 2" (que se montó tomándola de ancla), detrás de la pieza 2 y con su suelo sólido.
+    [MenuItem("Degelo/Poner la plataforma inicial del Nivel 2")]
+    private static void RestoreLevel2Art()
+    {
+        const string title = "Plataforma inicial del Nivel 2";
+        if (EditorApplication.isPlaying) { EditorUtility.DisplayDialog(title, "Sal del modo Play primero.", "OK"); return; }
+        GameObject anchor = GameObject.Find("Arte Nivel 2"), root = GameObject.Find(RootName);
+        Sprite sprite = AssetDatabase.LoadAssetAtPath<Sprite>(ArtPath);
+        int solidLayer = LayerMask.NameToLayer("Escenario");
+        if (anchor == null || root == null || sprite == null || solidLayer < 0)
+        {
+            EditorUtility.DisplayDialog(title, "Abre primero la escena Nivel2.", "OK");
+            return;
+        }
+
+        Undo.IncrementCurrentGroup();
+        Undo.SetCurrentGroupName(title);
+        Transform old = root.transform.Find(ArtName);   // la encuentra aunque esté desactivada
+        if (old != null) Undo.DestroyObjectImmediate(old.gameObject);
+
+        var art = new GameObject(ArtName);
+        art.layer = solidLayer;
+        art.transform.SetPositionAndRotation(anchor.transform.position, anchor.transform.rotation);
+        art.transform.localScale = anchor.transform.lossyScale;
+        art.transform.SetParent(root.transform, true);
+        var sr = art.AddComponent<SpriteRenderer>();
+        sr.sprite = sprite;
+        sr.sortingOrder = -13;   // entre la pieza 3 (-14) y la 2 (-12)
+
+        var group = new GameObject("Hitboxes");
+        group.layer = solidLayer;
+        group.transform.SetParent(art.transform, false);
+        var hb = new GameObject("Repisa");
+        hb.layer = solidLayer;
+        hb.transform.SetParent(group.transform, false);
+        var pts = new Vector2[Platform.Length / 2];
+        for (int i = 0; i < pts.Length; i++) pts[i] = new Vector2(Platform[i * 2], Platform[i * 2 + 1]);
+        var poly = hb.AddComponent<PolygonCollider2D>();
+        poly.pathCount = 1;
+        poly.SetPath(0, pts);
+        CompositeCollider2D composite = root.GetComponent<CompositeCollider2D>();
+        if (composite != null)
+        {
+            poly.compositeOperation = Collider2D.CompositeOperation.Merge;
+            composite.GenerateGeometry();
+        }
+        Undo.RegisterCreatedObjectUndo(art, title);
+
+        EditorSceneManager.MarkSceneDirty(art.scene);
+        Selection.activeGameObject = art;
+        if (SceneView.lastActiveSceneView != null) SceneView.lastActiveSceneView.FrameSelected();
+        EditorUtility.DisplayDialog(title, "Listo: la plataforma está en su sitio, con su suelo sólido.\n\nGuarda la escena con Ctrl+S.", "OK");
+    }
     private static GameObject FindZone()
     {
         GameObject sel = Selection.activeGameObject;

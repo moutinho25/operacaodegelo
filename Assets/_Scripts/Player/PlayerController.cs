@@ -216,6 +216,9 @@ public class PlayerController : MonoBehaviour
     private bool waitMoveRelease;   // colgado: la tecla de caminar sigue pulsada desde antes de colgarse
     private float jumpBufferTimer;
     private float coyoteTimer;
+    // Justo después de saltar no cuenta como apoyado (evita dobles saltos al pulsar muy rápido)
+    private const float jumpGroundIgnore = 0.12f;
+    private float jumpIgnoreTimer;
     private float wallJumpTimer;
 
     // Recorridos guiados del borde, en posiciones del Rigidbody:
@@ -388,6 +391,9 @@ public class PlayerController : MonoBehaviour
             return;
         }
 
+        if (jumpIgnoreTimer > 0f)
+            jumpIgnoreTimer -= Time.fixedDeltaTime;
+
         CheckSurroundings();
 
         // El coyote time solo se recarga al estar apoyado (no mientras se sube tras un salto)
@@ -428,7 +434,8 @@ public class PlayerController : MonoBehaviour
     // IDLE / WALK: sobre superficie horizontal sólida.
     private void UpdateGrounded()
     {
-        if (jumpBufferTimer > 0f)
+        // Solo salta si de verdad está apoyado (o acaba de salir del borde)
+        if (jumpBufferTimer > 0f && jumpIgnoreTimer <= 0f && (IsGrounded || coyoteTimer > 0f))
         {
             Jump();
             return;
@@ -530,7 +537,8 @@ public class PlayerController : MonoBehaviour
             return;
         }
 
-        if (IsGrounded)
+        // Subiendo y rozando un saliente no cuenta como suelo (si no, podría volver a saltar en el aire)
+        if (IsStandingOnGround)
         {
             ChangeState(PlayerState.Idle);
             return;
@@ -586,6 +594,7 @@ public class PlayerController : MonoBehaviour
         rb.linearVelocity = new Vector2(rb.linearVelocity.x, jumpForce);
         jumpBufferTimer = 0f;
         coyoteTimer = 0f;
+        jumpIgnoreTimer = jumpGroundIgnore;
         ChangeState(PlayerState.Fall);
         OnJumped?.Invoke();
     }
@@ -596,6 +605,8 @@ public class PlayerController : MonoBehaviour
         rb.linearVelocity = new Vector2(away * wallJumpForce.x, wallJumpForce.y);
         FacingDirection = away;
         jumpBufferTimer = 0f;
+        coyoteTimer = 0f;
+        jumpIgnoreTimer = jumpGroundIgnore;
         wallJumpTimer = wallJumpControlLock;
         ChangeState(PlayerState.WallJump);
         OnJumped?.Invoke();
@@ -834,7 +845,7 @@ public class PlayerController : MonoBehaviour
     }
 
     // Apoyado en el suelo y sin subir (justo después de saltar todavía toca el suelo, pero ya sube)
-    private bool IsStandingOnGround => IsGrounded && rb.linearVelocity.y <= 0.01f;
+    private bool IsStandingOnGround => jumpIgnoreTimer <= 0f && IsGrounded && rb.linearVelocity.y <= 0.01f;
 
     private static float Smooth(float x) => Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(x));
 
@@ -874,7 +885,9 @@ public class PlayerController : MonoBehaviour
 
         // Red de seguridad: si lleva un momento sin moverse en vertical y tocando el escenario,
         // está apoyado aunque las comprobaciones de arriba fallen (colliders con formas raras)
-        if (!groundBelow && Mathf.Abs(rb.linearVelocity.y) < restingSpeed && rb.IsTouchingLayers(solidLayers))
+        // Empujando contra una pared no cuenta: el roce puede frenarlo en el aire y no es suelo
+        bool pushingWall = WallDirection != 0 && moveInput * WallDirection > InputDeadzone;
+        if (!groundBelow && !pushingWall && Mathf.Abs(rb.linearVelocity.y) < restingSpeed && rb.IsTouchingLayers(solidLayers))
             restingTimer += Time.fixedDeltaTime;
         else
             restingTimer = 0f;

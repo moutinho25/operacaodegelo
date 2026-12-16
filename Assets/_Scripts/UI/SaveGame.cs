@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -128,6 +128,7 @@ public static class SaveGame
     public static void Clear()
     {
         PlayerPrefs.DeleteKey(Key);
+        PlayerPrefs.DeleteKey(StaminaBar.SeenKey);   // partida nueva: vuelve a enseñar la resistencia con el primer pingüino
         PlayerPrefs.Save();
     }
 }

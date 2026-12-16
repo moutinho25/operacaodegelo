@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using UnityEditor;
 using UnityEngine;
 
@@ -9,7 +9,7 @@ public static class FallingPlatformMenu
 {
     const string SpritePath = "Assets/_Sprites/Greybox/Blanco.png";
 
-    [MenuItem("Degelo/Crear plataforma que se cae")]
+    [MenuItem("Degelo/Crear plataforma que se cae (cubo gris)")]
     private static void Create()
     {
         var go = new GameObject("Plataforma que se cae");
