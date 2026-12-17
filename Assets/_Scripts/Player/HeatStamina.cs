@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using UnityEngine;
 
 // Estamina de calor (sección 5 del documento de diseño).
@@ -45,7 +45,7 @@ public class HeatStamina : MonoBehaviour
 
     private void Update()
     {
-        if (currentHeat <= 0f) return;
+        if (currentHeat <= 0f || ScientistDialog.Busy) return;   // mientras habla el cientista no baja
 
         currentDepth = Mathf.Max(0f, surfaceY - transform.position.y);
         currentDrain = Mathf.Min(maxDrainPerSecond, baseDrainPerSecond + currentDepth * extraDrainPerUnitDepth);

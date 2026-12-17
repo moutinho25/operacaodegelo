@@ -10,12 +10,15 @@ using TMPro;
 // lo mete en el saco (animación) y el pingüino desaparece cuando el saco ya lo tapa.
 // Si el jugador muere ANTES de llegar a otro checkpoint y pierde a este pingüino,
 // el pingüino vuelve a aparecer en su sitio para poder rescatarlo otra vez.
+// Si se purga de la mochila, también vuelve a su sitio (returnAfterPurge): es el pingüino de verdad, siempre sano.
 // Necesita un Collider2D marcado como "Is Trigger" (algo más grande que el pingüino).
 [RequireComponent(typeof(Collider2D))]
 public class PenguinPickup : MonoBehaviour
 {
     [Tooltip("Volver a aparecer si se pierde al morir sin haber llegado a un checkpoint nuevo.")]
     public bool respawnIfLost = true;
+    [Tooltip("Al purgarlo de la mochila, vuelve a aparecer aquí (sano) para poder ir a buscarlo. Solo en el mismo nivel donde se rescató.")]
+    public bool returnAfterPurge = true;
 
     [Tooltip("Especie del pingüino (solo cambia el aspecto).")]
     public PenguinSpecies species = PenguinSpecies.Adelie;
@@ -26,7 +29,7 @@ public class PenguinPickup : MonoBehaviour
 
     [Header("Aviso de la tecla")]
     [Tooltip("Texto que sale encima del pingüino cuando el jugador está cerca.")]
-    public string hintText = "[E] Apanhar";
+    public string keyHint = "[E]";
     [Tooltip("Altura del aviso por encima del dibujo del pingüino (unidades).")]
     public float hintHeight = 0.25f;
     [Tooltip("Tamaño de la letra del aviso.")]
@@ -48,7 +51,10 @@ public class PenguinPickup : MonoBehaviour
     private static InputAction grabAction;
     private Backpack playerInRange;
     private bool rescuing;
+    [Tooltip("Con mando, alto del dibujo del cuadrado.")]
+    [Min(0.05f)] public float padIconHeight = 0.45f;
     private TextMeshPro hint;
+    private SpriteRenderer padIcon;
 
     // Al dar a Play se crea de nuevo (lo estático sobrevive entre partidas en el editor)
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -188,7 +194,7 @@ public class PenguinPickup : MonoBehaviour
         return null;
     }
 
-    // Aviso "[E] Apanhar" encima del pingüino (se crea la primera vez que hace falta)
+    // Aviso (tecla E o cuadrado del mando) encima del pingüino (se crea la primera vez que hace falta)
     private void ShowHint(bool show)
     {
         if (!show) { if (hint != null) hint.gameObject.SetActive(false); return; }
@@ -200,8 +206,19 @@ public class PenguinPickup : MonoBehaviour
             hint.alignment = TextAlignmentOptions.Center;
             hint.textWrappingMode = TextWrappingModes.NoWrap;
             hint.sortingOrder = 100;   // por delante del escenario
+            padIcon = new GameObject("Cuadrado").AddComponent<SpriteRenderer>();
+            padIcon.transform.SetParent(go.transform, false);
+            padIcon.sprite = PadIcons.Get("Q");
+            padIcon.sortingOrder = 100;
         }
-        hint.text = hintText;
+        bool pad = GameInput.UsingGamepad && padIcon.sprite != null;
+        hint.text = pad ? "" : keyHint;   // con mando, solo el cuadrado
+        padIcon.enabled = pad;
+        if (pad)
+        {
+            padIcon.transform.localPosition = new Vector3(0f, padIconHeight * 0.3f, 0f);
+            padIcon.transform.localScale = Vector3.one * (padIconHeight / padIcon.sprite.bounds.size.y);
+        }
         hint.fontSize = hintFontSize;
         hint.color = hintColor;
         SpriteRenderer sr = GetComponentInChildren<SpriteRenderer>();
@@ -284,14 +301,7 @@ public class PenguinPickup : MonoBehaviour
         else if (!backpack.AddPenguin(rescuedPenguin)) return;
         onRescued.Invoke();
 
-        if (respawnIfLost)
-        {
-            rescuedBy = backpack;
-            rescuedRespawn = respawn;
-            checkpointAtRescue = respawn != null ? respawn.CurrentCheckpoint : null;
-            // Se suscribe aquí (y no en OnEnable) porque el objeto queda desactivado
-            rescuedBy.OnPenguinsLostOnDeath += HandlePenguinsLost;
-        }
+        Listen(backpack, respawn);
 
         gameObject.SetActive(false);
     }
@@ -305,14 +315,7 @@ public class PenguinPickup : MonoBehaviour
     public void RestoreRescued(Backpack backpack, PenguinData penguin)
     {
         rescuedPenguin = penguin;
-        if (respawnIfLost)
-        {
-            StopListening();
-            rescuedBy = backpack;
-            rescuedRespawn = backpack.GetComponent<PlayerRespawn>();
-            checkpointAtRescue = rescuedRespawn != null ? rescuedRespawn.CurrentCheckpoint : null;
-            rescuedBy.OnPenguinsLostOnDeath += HandlePenguinsLost;
-        }
+        Listen(backpack, backpack.GetComponent<PlayerRespawn>());
         gameObject.SetActive(false);
     }
 
@@ -325,7 +328,7 @@ public class PenguinPickup : MonoBehaviour
     // sigue con el mismo checkpoint que cuando lo rescató
     private void HandlePenguinsLost(List<PenguinData> lost)
     {
-        if (!lost.Contains(rescuedPenguin)) return;
+        if (!respawnIfLost || !lost.Contains(rescuedPenguin)) return;
 
         Checkpoint current = rescuedRespawn != null ? rescuedRespawn.CurrentCheckpoint : null;
         if (current != checkpointAtRescue) return;
@@ -334,9 +337,38 @@ public class PenguinPickup : MonoBehaviour
         gameObject.SetActive(true);
     }
 
+    // Purgado: aquí sigue el pingüino de verdad (uno nuevo y sano, de la misma especie)
+    private void HandlePurged(PenguinData penguin, bool wasInfiltrator)
+    {
+        if (!returnAfterPurge || penguin != rescuedPenguin) return;
+
+        StopListening();
+        species = penguin.Species;
+        rescuedPenguin = null;
+        infiltratorMode = InfiltratorMode.AlwaysHealthy;
+        gameObject.SetActive(true);
+        NpcPenguinAnimator anim = GetComponent<NpcPenguinAnimator>();
+        if (anim != null) anim.SetSpecies(species);
+    }
+
+    // Se suscribe al rescatarlo (y no en OnEnable) porque el objeto queda desactivado
+    private void Listen(Backpack backpack, PlayerRespawn respawn)
+    {
+        StopListening();
+        rescuedBy = backpack;
+        rescuedRespawn = respawn;
+        checkpointAtRescue = respawn != null ? respawn.CurrentCheckpoint : null;
+        rescuedBy.OnPenguinsLostOnDeath += HandlePenguinsLost;
+        rescuedBy.OnPenguinPurged += HandlePurged;
+    }
+
     private void StopListening()
     {
-        if (rescuedBy != null) rescuedBy.OnPenguinsLostOnDeath -= HandlePenguinsLost;
+        if (rescuedBy != null)
+        {
+            rescuedBy.OnPenguinsLostOnDeath -= HandlePenguinsLost;
+            rescuedBy.OnPenguinPurged -= HandlePurged;
+        }
         rescuedBy = null;
     }
 }

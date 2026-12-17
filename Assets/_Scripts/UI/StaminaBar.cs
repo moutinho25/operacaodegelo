@@ -98,8 +98,8 @@ public class StaminaBar : MonoBehaviour
     private bool filledMode;
 
     private Backpack backpack;
-    // Guardado: ya se enseñó el anillo del primer pingüino (lo borra SaveGame.Clear)
-    public const string SeenKey = "degelo_estamina_vista";
+    private bool centerRingShown;         // ya se enseñó en esta partida (al perderlo y rescatarlo otra vez no se repite)
+    private static readonly Color TrackColor = new Color(0.1f, 0.14f, 0.2f, 0.75f);   // parte vacía del anillo grande
     private bool snapFill;                // pingüinos recuperados del guardado: el anillo se pone en su sitio sin animación
     private GameObject centerOverlay;     // pantalla desenfocada + anillo verde grande
     private RenderTexture centerTexture;
@@ -200,6 +200,9 @@ public class StaminaBar : MonoBehaviour
 
     // ---------- Al rescatar un pingüino ----------
 
+    // El anillo verde empieza a crecer tras un rescate (lo escucha el sonido)
+    public static event System.Action OnRingGrow;
+
     private void HandlePenguinAdded(PenguinData penguin)
     {
         // Al continuar la partida o cambiar de nivel la mochila se rellena sola: no es un rescate
@@ -210,12 +213,12 @@ public class StaminaBar : MonoBehaviour
         }
         if (!filledMode || !isActiveAndEnabled || zoomRoutine != null) return;
 
-        // El primer pingüino de la partida siempre tiene el número 1
-        bool first = penguin.Id == 1 && gameObject.scene.name == firstLevelScene && PlayerPrefs.GetInt(SeenKey, 0) == 0;
+        // El primer pingüino de la partida siempre tiene el número 1. Al continuar una partida guardada llega por
+        // Restoring (arriba), así que no se repite; si se empieza de cero, vuelve a salir.
+        bool first = penguin.Id == 1 && gameObject.scene.name == firstLevelScene && !centerRingShown;
         if (first && zoomOnFirstRescue)
         {
-            PlayerPrefs.SetInt(SeenKey, 1);
-            PlayerPrefs.Save();
+            centerRingShown = true;
             zoomRoutine = StartCoroutine(CenterRing());
         }
         else if (smallZoomOnRescue)
@@ -254,6 +257,12 @@ public class StaminaBar : MonoBehaviour
         back.texture = centerTexture;
         back.raycastTarget = false;
 
+        // Anillo entero oscuro detrás: se ve cuánto falta por llenar
+        Image track = new GameObject("Vacio", typeof(RectTransform)).AddComponent<Image>();
+        track.transform.SetParent(centerOverlay.transform, false);
+        track.sprite = fillImage.sprite;
+        track.raycastTarget = false;
+
         Image ring = new GameObject("Verde", typeof(RectTransform)).AddComponent<Image>();
         ring.transform.SetParent(centerOverlay.transform, false);
         ring.sprite = fillImage.sprite;
@@ -285,13 +294,19 @@ public class StaminaBar : MonoBehaviour
             {
                 // El relleno sube despacio hasta su valor nuevo
                 filling = true;
+                OnRingGrow?.Invoke();
                 fillAnimation.speedOverride = Mathf.Max(0.0001f, Mathf.Abs(Fraction() - fillAnimation.Shown) / slowFillTime);
             }
 
             float k = t < outStart ? Mathf.Clamp01(t / zoomInTime) : 1f - Mathf.Clamp01((t - outStart) / zoomOutTime);
             k = Mathf.SmoothStep(0f, 1f, k);
             ring.rectTransform.position = Vector2.Lerp(fromPos, toPos, k);
-            ring.rectTransform.sizeDelta = Vector2.Lerp(fromSize, toSize, k);
+            // Al terminar de llenarse, un latido
+            float beat = Mathf.Clamp01((t - fillStart - slowFillTime) / 0.35f);
+            ring.rectTransform.sizeDelta = Vector2.Lerp(fromSize, toSize, k) * (1f + 0.08f * Mathf.Sin(beat * Mathf.PI));
+            track.rectTransform.position = ring.rectTransform.position;
+            track.rectTransform.sizeDelta = ring.rectTransform.sizeDelta;
+            track.color = new Color(TrackColor.r, TrackColor.g, TrackColor.b, TrackColor.a * k);
             ring.fillAmount = fillImage.fillAmount;
             ring.color = fillImage.color;
             float light = 1f - centerDarken * k;
@@ -331,6 +346,7 @@ public class StaminaBar : MonoBehaviour
         yield return MoveRoot(root, zoomBasePosition, zoomBasePosition, 1f, smallZoomScale, smallZoomInTime);
 
         // 2. El relleno sube hasta su valor nuevo
+        OnRingGrow?.Invoke();
         fillAnimation.speedOverride = Mathf.Max(0.0001f, Mathf.Abs(Fraction() - fillAnimation.Shown) / smallFillTime);
         yield return new WaitForSecondsRealtime(smallFillTime + smallHoldTime);
         fillAnimation.speedOverride = -1f;

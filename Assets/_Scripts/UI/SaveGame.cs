@@ -30,6 +30,9 @@ public static class SaveGame
         public List<PenguinTrait> traits = new List<PenguinTrait>();
         public List<RescuedEntry> rescued = new List<RescuedEntry>();
         public List<string> visitedCheckpoints = new List<string>();
+        public int dialogues;   // diálogos del cientista ya dados
+        public bool contagionExplained;
+        public bool firstInfiltrator;   // ya salió el primer infiltrado
     }
 
     public static bool HasSave => PlayerPrefs.HasKey(Key);
@@ -51,7 +54,10 @@ public static class SaveGame
         Data d = new Data
         {
             scene = SceneManager.GetActiveScene().name,
-            checkpointPos = checkpoint.SpawnPosition
+            checkpointPos = checkpoint.SpawnPosition,
+            dialogues = ScientistDialog.Progress,
+            contagionExplained = ScientistDialog.ContagionExplained,
+            firstInfiltrator = InfiltratorRules.FirstInfiltratorDone
         };
 
         Backpack backpack = player.GetComponent<Backpack>();
@@ -92,6 +98,10 @@ public static class SaveGame
 
         PlayerRespawn player = UnityEngine.Object.FindAnyObjectByType<PlayerRespawn>();
         if (player == null) return;
+        // Las partidas de antes de los diálogos no tienen el número: vale cuántos checkpoints se visitaron
+        ScientistDialog.Progress = Mathf.Max(d.dialogues, d.visitedCheckpoints.Count);
+        ScientistDialog.ContagionExplained = d.contagionExplained;
+        InfiltratorRules.FirstInfiltratorDone = d.firstInfiltrator;
 
         HashSet<string> visited = new HashSet<string>(d.visitedCheckpoints);
         Checkpoint best = null;
@@ -127,8 +137,10 @@ public static class SaveGame
 
     public static void Clear()
     {
+        ScientistDialog.Progress = 0;
+        ScientistDialog.ContagionExplained = false;
+        InfiltratorRules.FirstInfiltratorDone = false;
         PlayerPrefs.DeleteKey(Key);
-        PlayerPrefs.DeleteKey(StaminaBar.SeenKey);   // partida nueva: vuelve a enseñar la resistencia con el primer pingüino
         PlayerPrefs.Save();
     }
 }

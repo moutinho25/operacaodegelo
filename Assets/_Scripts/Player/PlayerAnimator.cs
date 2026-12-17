@@ -113,6 +113,31 @@ public class PlayerAnimator : MonoBehaviour
     [Tooltip("Fotogramas por segundo colgado.")]
     [Min(0.1f)] public float ledgeHangFps = 3f;
 
+    [Header("Equilibrio en la esquina")]
+    [Tooltip("Dibujos (Resources/Pinguino/Equilibrio_1..5) por segundo. Van y vuelven en bucle.")]
+    [Min(0.1f)] public float balanceFps = 10f;
+    [Tooltip("Grados que se echa hacia la caída, con el pie en la esquina. 0 = de pie; 50 = el cuerpo en diagonal, con la cabeza fuera del borde.")]
+    [Range(-45f, 80f)] public float balanceLean = 50f;
+    [Tooltip("Segundos que tarda en echarse hacia delante.")]
+    [Min(0.01f)] public float balanceLeanTime = 0.25f;
+    [Tooltip("Grados que se mece hacia delante y hacia atrás, apoyado en el pie.")]
+    [Range(0f, 20f)] public float balanceRock = 5f;
+    [Tooltip("Mueve el pie respecto a la esquina del suelo (en tamaños de pingüino). X positivo = más hacia la caída; Y negativo = más abajo, hasta la punta dibujada.")]
+    public Vector2 balanceFoot = new Vector2(0.04f, -0.12f);
+
+    [Header("Deslizarse por una rampa")]
+    [Tooltip("Dibujos (Resources/Pinguino/Rampa_1..7) por segundo: los dos primeros al sentarse y el resto en bucle.")]
+    [Min(0.1f)] public float slopeFps = 10f;
+    [Tooltip("Cuánto se inclina el dibujo con la rampa (1 = igual que el suelo, 0 = recto).")]
+    [Range(0f, 1f)] public float slopeTilt = 1f;
+    [Tooltip("Cuánto se hunde en la rampa para que parezca apoyado (unidades).")]
+    public float slopeSink = 0.03f;
+
+    private const int SlopeIntroFrames = 2;
+    private Sprite[] balanceFrames, slopeFrames;
+    private SpriteRenderer slopeRenderer;   // dibujo aparte: girado dentro del Jugador (escala 0,4 × 0,5) se deformaría
+    private float balanceTimer, slopeTimer, slopeGrace, slopeAngle;
+
     [Header("Muerte por caída")]
     [Tooltip("Fotogramas de morir al caer desde demasiado alto (susto, revienta, esqueleto). Se reproducen una vez y se queda el último hasta reaparecer. Miran a la DERECHA.")]
     public Sprite[] fallDeathFrames;
@@ -278,6 +303,10 @@ public class PlayerAnimator : MonoBehaviour
                                  "respecto a su hitbox. Pon su Position X a 0 o usa el menú Degelo → Montar sprites del pingüino.", spriteRenderer);
         }
 
+        // Píxeles por unidad medidos como los demás grupos (área visible frente a la de andar), a mitad de tamaño
+        balanceFrames = ResourceSprites.Load("Pinguino/Equilibrio", 427f, i => new Vector2(i == 3 ? 293f : 307f, 353f));   // apoyo: los dedos del pie de delante
+        slopeFrames = ResourceSprites.Load("Pinguino/Rampa", 325f, i => new Vector2(165f, i <= SlopeIntroFrames ? 306f : 288.5f));
+
         if (disableDebugColors)
         {
             controller.colorByState = false;
@@ -296,8 +325,105 @@ public class PlayerAnimator : MonoBehaviour
         }
     }
 
+    private void OnDestroy()
+    {
+        ResourceSprites.Release(balanceFrames);
+        ResourceSprites.Release(slopeFrames);
+        if (slopeRenderer != null) Destroy(slopeRenderer.gameObject);
+    }
+
+    // ---------- Rampa y equilibrio ----------
+
+    private void HideSlope()
+    {
+        if (slopeRenderer != null) slopeRenderer.enabled = false;
+        if (spriteRenderer != null) spriteRenderer.forceRenderingOff = false;
+    }
+
+    // Sentado cuesta abajo, apoyado en la rampa e inclinado con ella. Devuelve false si no está en una.
+    private bool UpdateSlope(PlayerState state, float dt)
+    {
+        bool onSlope = controller.OnSteepSlope && IsOnGround(state);
+        slopeGrace = onSlope ? 0.08f : slopeGrace - dt;   // pequeños baches: no corta la animación
+        if (!IsOnGround(state) || slopeGrace <= 0f || !HasFrames(slopeFrames))
+        {
+            slopeTimer = 0f;
+            return false;
+        }
+
+        Vector2 normal = controller.GroundNormal;
+        int dir = normal.x >= 0f ? 1 : -1;   // hacia abajo de la rampa
+        float angle = -Mathf.Atan2(normal.x, normal.y) * Mathf.Rad2Deg * slopeTilt;
+        slopeAngle = slopeTimer <= 0f ? angle : Mathf.LerpAngle(slopeAngle, angle, 1f - Mathf.Exp(-dt * 15f));
+        slopeTimer += dt;
+
+        int frame = (int)(slopeTimer * slopeFps);
+        int loop = slopeFrames.Length - SlopeIntroFrames;
+        if (frame >= SlopeIntroFrames && loop > 0) frame = SlopeIntroFrames + (frame - SlopeIntroFrames) % loop;
+        frame = Mathf.Min(frame, slopeFrames.Length - 1);
+
+        // Punto de la rampa justo debajo del cuerpo
+        Vector2 feet = spriteRenderer.transform.position;
+        RaycastHit2D hit = Physics2D.Raycast(feet + Vector2.up * 0.5f, Vector2.down, 1.5f, controller.solidLayers);
+        Vector2 at = (hit ? hit.point : feet) - normal * slopeSink;
+
+        DrawTilted(slopeFrames[frame], at, slopeAngle, dir < 0);
+        StayAwake();
+        return true;
+    }
+
+    // Muestra un dibujo girado en un punto del mundo, en lugar del normal
+    private void DrawTilted(Sprite sprite, Vector2 at, float angle, bool flip)
+    {
+        if (slopeRenderer == null)
+        {
+            slopeRenderer = new GameObject("Pingüino inclinado (auto)").AddComponent<SpriteRenderer>();
+            slopeRenderer.gameObject.layer = spriteRenderer.gameObject.layer;
+        }
+        Transform t = slopeRenderer.transform;
+        float size = Mathf.Abs(spriteRenderer.transform.lossyScale.y);
+        t.SetPositionAndRotation(new Vector3(at.x, at.y, spriteRenderer.transform.position.z), Quaternion.Euler(0f, 0f, angle));
+        t.localScale = new Vector3(size, size, 1f);
+        slopeRenderer.sprite = sprite;
+        slopeRenderer.flipX = flip;
+        slopeRenderer.color = spriteRenderer.color;
+        slopeRenderer.sharedMaterial = spriteRenderer.sharedMaterial;
+        slopeRenderer.sortingLayerID = spriteRenderer.sortingLayerID;
+        slopeRenderer.sortingOrder = spriteRenderer.sortingOrder;
+        slopeRenderer.enabled = spriteRenderer.enabled;
+        spriteRenderer.forceRenderingOff = true;
+    }
+
+    // En la esquina, agitando las aletas (dibujos de ida y vuelta): el pie en el canto y el cuerpo en diagonal hacia la caída
+    private bool UpdateBalance(float dt)
+    {
+        if (!controller.Balancing || !HasFrames(balanceFrames)) { balanceTimer = 0f; return false; }
+        balanceTimer += dt;
+        int cycle = Mathf.Max(1, balanceFrames.Length * 2 - 2);
+        int frame = (int)(balanceTimer * balanceFps) % cycle;
+        if (frame >= balanceFrames.Length) frame = cycle - frame;
+        int dir = controller.BalanceDirection;
+        float tilt = balanceLean * Mathf.SmoothStep(0f, 1f, balanceTimer / balanceLeanTime) + balanceRock * Mathf.Sin(balanceTimer * 5f);
+        Vector2 at = controller.BalanceCorner + new Vector2(balanceFoot.x * dir, balanceFoot.y) * Mathf.Abs(spriteRenderer.transform.lossyScale.y);
+        DrawTilted(balanceFrames[frame], at, -tilt * dir, dir < 0);
+        StayAwake();
+        return true;
+    }
+
+    // Ni se duerme ni guarda nada de la animación de quieto mientras hace otra cosa
+    private void StayAwake()
+    {
+        controller.IsAsleep = false;
+        idleTimer = 0f;
+        idleAnimTimer = 0f;
+        wakeTimer = -1f;
+        landTimer = 0f;
+        lastWalkFrame = -1;
+    }
+
     private void OnDisable()
     {
+        HideSlope();
         controller.OnStateChanged -= HandleStateChanged;
         controller.OnWakeRequested -= HandleWakeRequested;
         controller.IsAsleep = false;
@@ -413,6 +539,7 @@ public class PlayerAnimator : MonoBehaviour
     private void Update()
     {
         if (spriteRenderer == null) return;
+        HideSlope();
 
         if (deathTimer >= 0f)
         {
@@ -443,6 +570,8 @@ public class PlayerAnimator : MonoBehaviour
             UpdateLedgeSprite(Time.deltaTime);
             return;
         }
+
+        if (UpdateSlope(state, Time.deltaTime) || UpdateBalance(Time.deltaTime)) return;
 
         if (state != PlayerState.Walk) lastWalkFrame = -1;
 
@@ -484,7 +613,7 @@ public class PlayerAnimator : MonoBehaviour
         }
         else if (state == PlayerState.Walk && HasFrames(walkFrames))
         {
-            sprite = Loop(walkFrames, walkFps, dt);
+            sprite = Loop(walkFrames, controller.IsWeakened ? walkFps * Mathf.Max(0.35f, controller.WeakenedSpeed) : walkFps, dt);
             CheckFootstep();
         }
         else if (state == PlayerState.Idle)
@@ -492,7 +621,7 @@ public class PlayerAnimator : MonoBehaviour
             sprite = SleepSprite(dt);   // null mientras no lleva bastante rato quieto
         }
 
-        if (state != PlayerState.Idle)
+        if (state != PlayerState.Idle || ScientistDialog.Busy)   // no se duerme mientras le habla el cientista
             idleTimer = 0f;
 
         // Dormido (o durmiéndose): el controlador no se moverá con la primera pulsación

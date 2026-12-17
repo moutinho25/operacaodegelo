@@ -24,6 +24,23 @@ public class NpcPenguinAnimator : MonoBehaviour
     [Tooltip("Qué dibujo se usa parado (desde 1).")]
     [Min(1)] public int idleFrame = 1;
 
+    [Header("Respirar")]
+    [Tooltip("Dibujos por segundo al respirar (Resources/NpcRespirar/<Especie>_1..3, ida y vuelta). 0 = quieto del todo.")]
+    [Min(0f)] public float breatheFps = 5f;
+    private static readonly int[] BreatheOrder = { 0, 0, 1, 1, 2, 2, 2, 1, 1, 0 };
+    private Sprite[] breatheFrames;
+    private float breatheTimer;
+
+    // Los dibujos van normalizados: el pingüino mide 500 px y los pies están en (200, 560) desde arriba a la izquierda
+    private void LoadBreathing(PenguinSpecies species)
+    {
+        ResourceSprites.Release(breatheFrames);
+        breatheFrames = ResourceSprites.Load("NpcRespirar/" + species, 500f, i => new Vector2(200f, 560f));
+        breatheTimer = Random.Range(0f, 2f);   // cada pingüino respira a su ritmo
+    }
+
+    private void OnDestroy() => ResourceSprites.Release(breatheFrames);
+
     [Header("Saludar")]
     [Tooltip("Segundos mínimos entre un saludo y el siguiente.")]
     [Min(0f)] public float waveIntervalMin = 4f;
@@ -55,6 +72,7 @@ public class NpcPenguinAnimator : MonoBehaviour
         if (c == null) return;
         frames = c.frames;
         heightVsPlayer = c.heightVsPlayer;
+        LoadBreathing(s);
     }
 
     // Mientras lo meten en el saco: quieto, sin saludar (lo llama PenguinPickup)
@@ -92,6 +110,7 @@ public class NpcPenguinAnimator : MonoBehaviour
         {
             frames = chosen.frames;
             heightVsPlayer = chosen.heightVsPlayer;
+            LoadBreathing(chosen.species);
         }
 
         PlayerController pc = FindAnyObjectByType<PlayerController>();
@@ -128,6 +147,12 @@ public class NpcPenguinAnimator : MonoBehaviour
         {
             waitTimer -= Time.deltaTime;
             if (waitTimer <= 0f && frames.Length > 1) waveTimer = 0f;
+            else if (breatheFps > 0f && breatheFrames != null && breatheFrames.Length > 0)
+            {
+                breatheTimer += Time.deltaTime;
+                int step = BreatheOrder[(int)(breatheTimer * breatheFps) % BreatheOrder.Length];
+                spriteRenderer.sprite = breatheFrames[Mathf.Min(step, breatheFrames.Length - 1)];
+            }
             return;
         }
 

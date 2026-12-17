@@ -11,13 +11,14 @@ using System.Collections.Generic;
 // - Jugador: andar y deslizar (bucles), saltar, aterrizar, peinarse (quieto) y dormir (bucle).
 // - Mochila: abrir, purgar (rasgar pele). Interfaz: clic al pulsar un botón con el ratón.
 // Todo se ajusta en el Inspector. Lo monta el menú Degelo → Montar sonido del juego.
-public class GameAudio : MonoBehaviour
+public partial class GameAudio : MonoBehaviour   // sigue en GameAudioExtras.cs
 {
     [Header("Música")]
-    [Tooltip("Música de fondo de este nivel (en bucle).")]
+    [Tooltip("Música de fondo de este nivel (en bucle). Si existe Resources/Musica/(nombre de la escena), se usa esa en su lugar.")]
     public AudioClip levelMusic;
-    [Tooltip("Música mientras el jugador está en un checkpoint (diálogos con el científico). Vacío = no cambia.")]
+    [Tooltip("Música antigua de los checkpoints. Desde el 17/12 los diálogos usan la música de la pausa; solo suena si se marca la casilla de abajo.")]
     public AudioClip checkpointMusic;
+    public bool checkpointMusicInside = false;
     [Tooltip("Música que suena mientras se ve el vídeo de introducción (el vídeo va sin sonido).")]
     public AudioClip introMusic;
     [Range(0f, 1f)] public float musicVolume = 0.45f;
@@ -28,7 +29,7 @@ public class GameAudio : MonoBehaviour
     [Tooltip("Sonido de fondo del lugar (cueva), en bucle por debajo de la música. Vacío = Resources/Ambiente/(nombre de la escena) y, si no hay, Caverna.")]
     public AudioClip ambienceClip;
     [Tooltip("Volumen del ambiente. También le afecta el volumen de Sons de las opciones.")]
-    [Range(0f, 1f)] public float ambienceVolume = 0.5f;
+    [Range(0f, 1f)] public float backgroundVolume = 0.12f;   // 17/12: antes ambienceVolume 0,5 (muy fuerte)
 
     [Header("Jugador")]
     [Tooltip("Pasos, uno por pisada y en orden (1, 2, 3, 4, 1...). Vacío = Resources/Pasos. Si hay pasos, el bucle de andar no suena.")]
@@ -109,6 +110,7 @@ public class GameAudio : MonoBehaviour
 
     private void Awake()
     {
+        LoadLevelMusic();
         musicA = NewSource("Música nivel", levelMusic, true);
         musicB = NewSource("Música checkpoint", checkpointMusic, true);
         musicIntro = NewSource("Música vídeo", introMusic, true);
@@ -127,6 +129,7 @@ public class GameAudio : MonoBehaviour
         LoadDeathSounds();
         LoadFootsteps();
         LoadJumpVoices();
+        LoadExtras();
     }
 
     private void LoadFootsteps()
@@ -240,6 +243,7 @@ public class GameAudio : MonoBehaviour
         }
         if (backpack != null) backpack.OnPenguinPurged += HandlePurged;
         checkpoints = FindObjectsByType<Checkpoint>();
+        StartExtras();
 
         if (levelMusic != null) { musicA.volume = musicVolume * SoundOptions.EffectiveMusic; musicA.Play(); }
         if (checkpointMusic != null) musicB.Play();
@@ -250,6 +254,7 @@ public class GameAudio : MonoBehaviour
 
     private void OnDestroy()
     {
+        StopExtras();
         if (playerAnim != null) playerAnim.OnFootstep -= HandleFootstep;
         if (player != null) { player.OnJumped -= HandleJumped; player.OnStateChanged -= HandleStateChanged; }
         if (respawn != null) { respawn.OnLanded -= HandleLanded; respawn.OnDied -= HandleDied; }
@@ -300,7 +305,9 @@ public class GameAudio : MonoBehaviour
         if (fallen >= minLandHeight) PlayOneShot(land, landVolume);
     }
 
-    private void HandlePurged(PenguinData penguin, bool wasInfiltrator) => PlayOneShot(purge, purgeVolume);
+    private void HandlePurged(PenguinData penguin, bool wasInfiltrator) {
+        if (!PlayPurgeClicks()) PlayOneShot(purge, purgeVolume);
+    }
 
     private void PlayOneShot(AudioClip clip, float volume)
     {
@@ -315,36 +322,41 @@ public class GameAudio : MonoBehaviour
         UpdatePlayerLoops(dt);
         UpdateBackpack();
         UpdateClicks();
+        UpdateExtras(dt);
     }
+
+    private bool introPlayed;   // se ha visto el vídeo: al acabar, la música del nivel empieza de cero
 
     private void UpdateMusic(float dt)
     {
         // Vídeo de introducción: solo suena su música; al acabar, la del nivel empieza desde el principio
-        bool intro = introMusic != null && IntroVideo.IsPlaying;
-        if (intro)
+        if (IntroVideo.IsPlaying)
         {
-            if (!musicIntro.isPlaying) musicIntro.Play();
+            introPlayed = true;
+            if (introMusic != null && !IntroVideo.WithSound && !musicIntro.isPlaying) musicIntro.Play();
             musicIntro.volume = musicVolume * SoundOptions.EffectiveMusic;
-            musicA.volume = musicB.volume = 0f;
+            musicA.volume = musicB.volume = tensionSrc.volume = 0f;
             return;
         }
-        if (musicIntro.isPlaying)
+        if (introPlayed)
         {
+            introPlayed = false;
             musicIntro.Stop();
             if (levelMusic != null) musicA.Play();
         }
 
-        float target = InCheckpoint() && checkpointMusic != null ? 1f : 0f;
+        float target = checkpointMusicInside && InCheckpoint() && checkpointMusic != null ? 1f : 0f;
+        UpdateTension(dt);
         checkpointBlend = Mathf.MoveTowards(checkpointBlend, target, dt / musicFade);
-        if (levelMusic != null) musicA.volume = musicVolume * SoundOptions.EffectiveMusic * (1f - checkpointBlend);
-        if (checkpointMusic != null) musicB.volume = musicVolume * SoundOptions.EffectiveMusic * checkpointBlend;
+        if (levelMusic != null) musicA.volume = musicVolume * SoundOptions.EffectiveMusic * (1f - checkpointBlend) * (1f - pauseBlend) * (1f - tensionBlend);
+        if (checkpointMusic != null) musicB.volume = musicVolume * SoundOptions.EffectiveMusic * checkpointBlend * (1f - pauseBlend);
     }
 
     // Ambiente de la cueva: siempre por debajo de la música, menos durante el vídeo de introducción
     private void UpdateAmbience(float dt)
     {
         if (ambienceClip == null) return;
-        float target = IntroVideo.Current != null ? 0f : ambienceVolume * SoundOptions.SfxVolume;
+        float target = IntroVideo.Current != null ? 0f : backgroundVolume * SoundOptions.SfxVolume;
         ambienceSrc.volume = Mathf.MoveTowards(ambienceSrc.volume, target, dt / musicFade);
     }
 
@@ -376,7 +388,7 @@ public class GameAudio : MonoBehaviour
         Fade(sleepSrc, asleep ? sleepVolume : 0f, dt);
 
         // Peinarse: una vez por cada rato quieto, antes de dormirse
-        if (active && state == PlayerState.Idle && !asleep)
+        if (active && state == PlayerState.Idle && !asleep && !ScientistDialog.Busy)
         {
             idleTime += Time.deltaTime;
             if (!combPlayed && combIdle != null && idleTime >= secondsIdleToComb)
@@ -409,7 +421,6 @@ public class GameAudio : MonoBehaviour
 
     private void UpdateClicks()
     {
-        if (clicks == null || clicks.Length == 0) return;
         Mouse mouse = Mouse.current;
         if (mouse == null || !mouse.leftButton.wasPressedThisFrame || EventSystem.current == null) return;
 
@@ -421,6 +432,11 @@ public class GameAudio : MonoBehaviour
             Selectable sel = hit.gameObject.GetComponentInParent<Selectable>();
             if (sel != null && sel.interactable)
             {
+                // Los menús y la purga tienen su propio sonido
+                if (PauseMenu.AnyOpen && menuClick != null) { PlayExtra(menuClick, menuClickVolume); return; }
+                if (inspection != null && sel == inspection.purgeButton && purgeClickA != null) return;
+                if (inspection != null && sel == inspection.CloseButton && backpackClose != null) { PlayExtra(backpackClose, backpackCloseVolume); return; }
+                if (clicks == null || clicks.Length == 0) return;
                 AudioClip clip = clicks[Random.Range(0, clicks.Length)];
                 PlayOneShot(clip, clickVolume);
                 return;

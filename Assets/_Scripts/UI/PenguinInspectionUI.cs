@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Text;
 using TMPro;
@@ -8,10 +8,11 @@ using UnityEngine.UI;
 // Ventana de inspección de la mochila (secciones 7 y 8 del documento de diseño).
 // Al seleccionar un pingüino en BackpackUI se activan dos botones:
 //   - "Observar detalhes": describe sus rasgos (los no desbloqueados salen como bloqueados).
+//     Con los dibujos de la máquina se sustituye por el análisis parte por parte (PenguinInspectionMachine.cs).
 //   - "Purgar com picador de gelo": lo expulsa de la mochila (Backpack.Purge).
 // Greybox: los rasgos se describen con texto. Más adelante se pueden añadir sprites o animaciones
 // leyendo los mismos datos (PenguinData.HasAnomaly) sin tocar la lógica.
-public class PenguinInspectionUI : MonoBehaviour
+public partial class PenguinInspectionUI : MonoBehaviour
 {
     [Serializable]
     public class TraitText
@@ -85,6 +86,7 @@ public class PenguinInspectionUI : MonoBehaviour
 
     private void OnDisable()
     {
+        Showing = false;
         if (backpackUI != null) backpackUI.OnPenguinSelected -= Show;
         if (observeButton != null) observeButton.onClick.RemoveListener(Observe);
         if (purgeButton != null) purgeButton.onClick.RemoveListener(Purge);
@@ -93,6 +95,8 @@ public class PenguinInspectionUI : MonoBehaviour
     private void Show(PenguinData penguin)
     {
         current = penguin;
+        if (penguin != null) BuildMachine();
+        if (machine != null) { ShowStages(penguin); return; }   // análisis por partes (PenguinInspectionMachine.cs)
 
         bool hasPenguin = penguin != null;
         if (observeButton != null) observeButton.interactable = hasPenguin;
@@ -159,6 +163,7 @@ public class PenguinInspectionUI : MonoBehaviour
 
         // El mensaje se prepara antes: al purgar, la mochila deselecciona al pingüino y llama a Show(null)
         pendingMessage = current.IsInfiltrator ? purgedInfiltratorText : purgedHealthyText;
+        purgedInfiltrator = current.IsInfiltrator;   // color de la sangre
         backpack.Purge(current);
     }
 

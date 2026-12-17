@@ -4,8 +4,8 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
-// Pantalla de inicio, solo la primera vez: sobre el vídeo parado (IntroVideo), nieve cayendo,
-// la escarcha de la pausa, el título y "Prima qualquer tecla para começar".
+// Pantalla de inicio, solo la primera vez: sobre el vídeo parado (IntroVideo), la escarcha de la pausa,
+// el ambiente de los menús (MenuAtmosphere), el título y el cartel de pulsar un botón (Resources/Menu/Comecar).
 // La crea MainMenuStartup; al pulsar algo se retira y empieza el vídeo.
 public class StartScreen : MonoBehaviour
 {
@@ -19,6 +19,13 @@ public class StartScreen : MonoBehaviour
     [Min(0.05f)] public float exitTime = 0.5f;
     [Tooltip("Tamaño de la escarcha al entrar (se encoge a 1) y al irse (vuelve a crecer).")]
     [Min(1f)] public float iceScale = 1.8f;
+
+    [Tooltip("Título dibujado: altura del centro y alto.")]
+    public float titleY = 140f;
+    public float titleHeight = 540f;
+    [Tooltip("Ancho del cartel dibujado y cuánto crece al latir.")]
+    public float messageWidth = 900f;
+    [Range(0f, 0.2f)] public float messagePulse = 0.03f;
 
     private CanvasGroup all, messageGroup;
     private RawImage ice;
@@ -43,14 +50,22 @@ public class StartScreen : MonoBehaviour
 
         ice = PauseMenu.Covering("Escarcha", transform, Resources.Load<Texture2D>("Pausa/Escarcha"));
         if (ice.texture == null) ice.enabled = false;
-        PauseMenu.FullScreen<SnowOverlay>("Nieve", transform);   // por delante de la escarcha
-        menu.MakeTitle(transform);
+        MenuAtmosphere.Create(transform);   // neblina, nieve y motas, por delante de la escarcha
+        menu.MakeTitle(transform, titleY, titleHeight);
 
         GameObject go = new GameObject("Mensaje", typeof(RectTransform), typeof(CanvasGroup));
         go.transform.SetParent(transform, false);
         ((RectTransform)go.transform).anchoredPosition = new Vector2(0f, messageY);
         messageGroup = go.GetComponent<CanvasGroup>();
-        for (int i = 0; i < 2; i++)   // sombra oscura debajo y texto claro encima
+        Texture2D plate = Resources.Load<Texture2D>("Menu/Comecar");
+        if (plate != null)
+        {
+            RawImage img = PauseMenu.FullScreen<RawImage>("Cartel", go.transform);
+            img.texture = plate;
+            ((RectTransform)go.transform).sizeDelta = new Vector2(messageWidth, messageWidth * plate.height / plate.width);
+            return;
+        }
+        for (int i = 0; i < 2; i++)   // sin el dibujo: sombra oscura debajo y texto claro encima
         {
             TextMeshProUGUI t = menu.MakeText(i == 0 ? "Sombra" : "Texto", go.transform, message, messageSize);
             t.fontStyle = FontStyles.Bold;
@@ -72,7 +87,9 @@ public class StartScreen : MonoBehaviour
             float k = Mathf.SmoothStep(0f, 1f, t / enterTime);
             all.alpha = k;
             ice.rectTransform.localScale = Vector3.one * Mathf.Lerp(iceScale, 1f, k);
-            messageGroup.alpha = 0.65f + 0.35f * Mathf.Cos(t / blinkTime * Mathf.PI * 2f);
+            float beat = Mathf.Cos(t / blinkTime * Mathf.PI * 2f);
+            messageGroup.alpha = 0.85f + 0.15f * beat;
+            messageGroup.transform.localScale = Vector3.one * (1f + messagePulse * beat);
         }
         while (t < enterTime || !AnyKeyPressed());
 
@@ -86,7 +103,7 @@ public class StartScreen : MonoBehaviour
         Destroy(gameObject);
     }
 
-    private static bool AnyKeyPressed()
+    public static bool AnyKeyPressed()
     {
         if (Keyboard.current != null && Keyboard.current.anyKey.wasPressedThisFrame) return true;
         Mouse m = Mouse.current;

@@ -18,6 +18,17 @@ public class MainMenuStartup : MonoBehaviour
     // True desde que arranca el juego hasta que se abre el menú (no se puede pausar ni abrir la mochila)
     public static bool Busy { get; private set; }
     private static bool done;   // solo una vez por partida
+    private System.Action beforeMenu;   // vuelta al menú desde el final de la demo (null = arranque normal)
+
+    // Vuelve al menú principal sobre el último checkpoint, cargando el nivel de nuevo.
+    // beforeMenu se llama justo antes de abrir el menú: hay que quitar ahí lo que tape la pantalla (el menú le hace una foto)
+    public static void ReturnToMenu(System.Action beforeMenu)
+    {
+        Busy = true;
+        GameObject go = new GameObject("Vuelta al menú principal");
+        DontDestroyOnLoad(go);
+        go.AddComponent<MainMenuStartup>().beforeMenu = beforeMenu;
+    }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStatics()
@@ -45,11 +56,17 @@ public class MainMenuStartup : MonoBehaviour
     private IEnumerator Start()
     {
         // La primera vez, el fondo es el vídeo parado (tapa el juego desde ya)
-        IntroVideo intro = IntroVideo.ShouldPlay ? IntroVideo.Create() : null;
+        bool returning = beforeMenu != null;
+        IntroVideo intro = !returning && IntroVideo.ShouldPlay ? IntroVideo.Create() : null;
 
         // Si el guardado es de otro nivel, se carga ese nivel primero
         string saved = SaveGame.HasSave ? SaveGame.SavedScene : "";
-        if (saved != "" && saved != SceneManager.GetActiveScene().name && Application.CanStreamedLevelBeLoaded(saved))
+        if (returning)
+        {
+            yield return saved != "" && Application.CanStreamedLevelBeLoaded(saved) ? SceneManager.LoadSceneAsync(saved) : SceneManager.LoadSceneAsync(0);
+            yield return null;
+        }
+        else if (saved != "" && saved != SceneManager.GetActiveScene().name && Application.CanStreamedLevelBeLoaded(saved))
         {
             yield return SceneManager.LoadSceneAsync(saved);
             yield return null;   // que los objetos del nivel hagan su Awake/Start
@@ -63,7 +80,7 @@ public class MainMenuStartup : MonoBehaviour
         yield return null;
 
         PauseMenu menu = FindAnyObjectByType<PauseMenu>();
-        bool soundOn = false;
+        bool soundOn = returning;
 
         // Primera vez: pantalla de inicio sobre el vídeo parado, y al pulsar algo, el vídeo.
         // Si el vídeo falla se destruye solo y se pasa directamente al menú.
@@ -84,6 +101,7 @@ public class MainMenuStartup : MonoBehaviour
             Time.timeScale = timeScale;
         }
 
+        beforeMenu?.Invoke();
         Busy = false;
         if (menu != null)
         {

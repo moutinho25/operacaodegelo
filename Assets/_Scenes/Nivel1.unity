@@ -580,7 +580,8 @@ MonoBehaviour:
   label: {fileID: 0}
   labelText: Calor
   normalColor: {r: 1, g: 1, b: 1, a: 1}
-  lowColor: {r: 0.55, g: 0.8, b: 1, a: 1}
+  dangerColor: {r: 1, g: 0.35, b: 0.3, a: 1}
+  fillsUp: 1
   lowThreshold: 0.25
   blinkSpeed: 2
   blinkMinAlpha: 0.3
@@ -889,6 +890,53 @@ Transform:
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: -1.292, y: 82.35, z: 0}
   m_LocalScale: {x: 0.441, y: 0.441, z: 0.441}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &68604323
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 68604325}
+  - component: {fileID: 68604324}
+  m_Layer: 0
+  m_Name: Degradado de paredes
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &68604324
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 68604323}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 024cebd618362dd449cea08bc854235d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WallFade
+  fadeWidth: 4.5
+  strength: 1
+  drawOrder: -1
+--- !u!4 &68604325
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 68604323}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
@@ -1603,9 +1651,9 @@ MonoBehaviour:
   ledgeMinDrop: 1
   ledgeDropTime: 0.2
   ledgeHangHeadAbove: 0.15
-  ledgeGrabAbove: 0.45
+  ledgeReachUp: 0.3
   ledgeMinHeight: 0.3
-  ledgeGrabDistance: 0.45
+  ledgeReachSide: 0.3
   ledgeAirPullTime: 0.3
   ledgeAirGrabLockTime: 1
   ledgeMaxRiseSpeed: 6
@@ -1615,6 +1663,7 @@ MonoBehaviour:
   ledgeClimbOverTime: 0.14
   ledgeStandInset: 0.05
   ledgeCooldown: 0.15
+  balanceOnEdge: 1
   slideOnSlopes: 1
   slopeMinAngle: 30
   slopeMaxAngle: 70
@@ -1831,6 +1880,8 @@ MonoBehaviour:
   clawsAnomalyChance: 0.5
   scenesWithoutInfiltrators:
   - Nivel1
+  infiltratorsFromCheckpoint: 3
+  firstOneGuaranteed: 1
 --- !u!114 &197153644
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1859,7 +1910,7 @@ MonoBehaviour:
   secondsPerInfection: 20
   staminaDrainPerInfiltrator: 2
   blockRegenWhileDraining: 1
-  killAtZero: 1
+  weakenedSpeed: 0.3
   inCheckpoint: 0
   progress: 0
 --- !u!114 &197153646
@@ -1987,6 +2038,14 @@ MonoBehaviour:
   - {fileID: 21300000, guid: b907e358f241fe545ad10a3aa335c3a6, type: 3}
   - {fileID: 21300000, guid: 451a017fbb655d74ca0a76ef611dfbe2, type: 3}
   ledgeHangFps: 3
+  balanceFps: 10
+  balanceLean: 50
+  balanceLeanTime: 0.25
+  balanceRock: 5
+  balanceFoot: {x: 0.04, y: -0.12}
+  slopeFps: 10
+  slopeTilt: 1
+  slopeSink: 0.03
   fallDeathFrames:
   - {fileID: 21300000, guid: e4512c91f04545047b3712db04ffb88d, type: 3}
   - {fileID: 21300000, guid: 139778bc701623f4c857454b5d33caf6, type: 3}
@@ -2120,6 +2179,19 @@ MonoBehaviour:
   wallLifetime: {x: 0.2, y: 0.4}
   wallKick: {x: 0.5, y: 1}
   wallGravity: 0.4
+  actionsEnabled: 1
+  actionAmount: 1
+  stepCount: 3
+  jumpCount: 14
+  wallJumpCount: 16
+  landCount: {x: 8, y: 36}
+  landFullHeight: 5
+  grabCount: 12
+  rescueCount: 26
+  rescueColor: {r: 0.55, g: 1, b: 0.9, a: 1}
+  actionSize: {x: 0.04, y: 0.1}
+  actionLifetime: {x: 0.3, y: 0.65}
+  actionGravity: 0.5
 --- !u!1 &197847760
 GameObject:
   m_ObjectHideFlags: 0
@@ -2745,15 +2817,18 @@ MonoBehaviour:
   allyProgression: {fileID: 0}
   fillWithoutAllies: 0.25
   zoomOnFirstRescue: 1
-  zoomRoot: {fileID: 0}
-  zoomScale: 2.5
-  zoomScreenPoint: {x: 0.5, y: 0.55}
+  firstLevelScene: Nivel1
+  centerRingSize: 0.5
+  centerRingPoint: {x: 0.5, y: 0.5}
+  centerBlur: 4
+  centerDarken: 0.3
   zoomInTime: 0.4
   slowFillTime: 1.5
   holdTime: 0.5
   zoomOutTime: 0.4
   lockPlayerDuringZoom: 1
   smallZoomOnRescue: 1
+  zoomRoot: {fileID: 0}
   smallZoomScale: 1.25
   smallZoomInTime: 0.2
   smallFillTime: 0.8
@@ -5341,7 +5416,8 @@ MonoBehaviour:
   label: {fileID: 471722579}
   labelText: Calor
   normalColor: {r: 1, g: 0.55, b: 0.1, a: 1}
-  lowColor: {r: 0.4, g: 0.75, b: 1, a: 1}
+  dangerColor: {r: 1, g: 0.35, b: 0.3, a: 1}
+  fillsUp: 1
   lowThreshold: 0.25
   blinkSpeed: 2
   blinkMinAlpha: 0.3
@@ -5526,15 +5602,18 @@ MonoBehaviour:
   allyProgression: {fileID: 0}
   fillWithoutAllies: 0.25
   zoomOnFirstRescue: 1
-  zoomRoot: {fileID: 0}
-  zoomScale: 2.5
-  zoomScreenPoint: {x: 0.5, y: 0.55}
+  firstLevelScene: Nivel1
+  centerRingSize: 0.5
+  centerRingPoint: {x: 0.5, y: 0.5}
+  centerBlur: 4
+  centerDarken: 0.3
   zoomInTime: 0.4
   slowFillTime: 1.5
   holdTime: 0.5
   zoomOutTime: 0.4
   lockPlayerDuringZoom: 1
   smallZoomOnRescue: 1
+  zoomRoot: {fileID: 0}
   smallZoomScale: 1.25
   smallZoomInTime: 0.2
   smallFillTime: 0.8
@@ -5963,6 +6042,65 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 1838969396}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &991301885
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 991301887}
+  - component: {fileID: 991301886}
+  m_Layer: 0
+  m_Name: Mosquitas del jugador
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &991301886
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 991301885}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3f9464664d69e994c95f110677f89511, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PlayerFireflies
+  darkness: 0.75
+  darkColor: {r: 0.01, g: 0.02, b: 0.06, a: 1}
+  clearRadius: 0.9
+  lightRadius: 3.4
+  flicker: 0.05
+  glowColor: {r: 0.45, g: 0.95, b: 0.9, a: 0.1}
+  count: 8
+  colorA: {r: 0.55, g: 1, b: 0.9, a: 1}
+  colorB: {r: 0.8, g: 1, b: 0.75, a: 1}
+  size: {x: 0.1, y: 0.2}
+  spread: {x: 0.9, y: 0.6}
+  loopSeconds: 9
+  lookAhead: 0.6
+  height: 0.35
+  followTime: 0.25
+--- !u!4 &991301887
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 991301885}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &994343161
 GameObject:
@@ -8553,7 +8691,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 9e78e8254a9b94b4497d4cd47fda2b23, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MessagePopup
-  duration: 5
 --- !u!114 &1450047963
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -8685,11 +8822,12 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::GameAudio
   levelMusic: {fileID: 8300000, guid: 529e90bc3f5d9404e9fbf8a8fef777bb, type: 3}
   checkpointMusic: {fileID: 8300000, guid: caa560a6bdf24d241af42c0cb95dfc35, type: 3}
+  checkpointMusicInside: 0
   introMusic: {fileID: 8300000, guid: 7fa4ca03f1a1ebf4c804fd6db757079b, type: 3}
   musicVolume: 0.363
   musicFade: 1.5
   ambienceClip: {fileID: 0}
-  ambienceVolume: 0.021
+  backgroundVolume: 0.12
   footsteps: []
   footstepVolume: 0.35
   walkLoop: {fileID: 8300000, guid: dce2c7e37e4f3a04ea86c54ec62b56dc, type: 3}
@@ -8731,6 +8869,40 @@ MonoBehaviour:
   clickVolume: 0.6
   player: {fileID: 0}
   backpackUI: {fileID: 0}
+  variations: []
+  variationLevel: 0.15
+  variationPause: {x: 6, y: 16}
+  variationMaxSeconds: 14
+  variationFade: 1.5
+  tensionMusic: {fileID: 0}
+  tensionHeatFrom: 0.35
+  tensionHeatUntil: 0.5
+  tensionMinSeconds: 8
+  tensionFade: 2
+  heatDanger: {fileID: 0}
+  heatAlarmVolume: 0.45
+  heatDangerFrom: 0.35
+  fallWind: {fileID: 0}
+  fallWindVolume: 0.7
+  fallWindSpeed: {x: 8, y: 15}
+  pauseMusic: {fileID: 0}
+  pauseMusicVolume: 0.8
+  pauseMusicFade: 0.8
+  menuClick: {fileID: 0}
+  menuClickVolume: 0.8
+  menuHover: {fileID: 0}
+  menuHoverVolume: 0.5
+  checkpointReached: {fileID: 0}
+  checkpointReachedVolume: 1
+  penguinStored: {fileID: 0}
+  penguinStoredVolume: 0.8
+  staminaGrow: {fileID: 0}
+  staminaGrowVolume: 0.5
+  backpackClose: {fileID: 0}
+  backpackCloseVolume: 0.8
+  purgeClickA: {fileID: 0}
+  purgeClickB: {fileID: 0}
+  purgeClickVolume: 0.8
 --- !u!4 &1450499212
 Transform:
   m_ObjectHideFlags: 0
@@ -12486,6 +12658,52 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2735fe0deabd17f46aedae612e7daf35, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PenguinInspectionUI
+  bloodSeconds: 3
+  bloodBurstTime: 0.16
+  bloodShake: 16
+  bloodDrip: 9
+  bodyParts:
+  - displayName: Olhos
+    trait: 0
+    art: Olhos
+    normalText: "As p\xE1lpebras fecham na vertical."
+    anomalyText: "As p\xE1lpebras fecham na horizontal."
+    zone: {x: 318, y: 118, z: 180, w: 80}
+    labelLeft: 0
+  - displayName: "Respira\xE7\xE3o"
+    trait: 1
+    art: Respirar
+    normalText: O peito sobe e desce. Solta vapor.
+    anomalyText: "O peito n\xE3o se mexe. N\xE3o solta vapor."
+    zone: {x: 248, y: 345, z: 220, w: 260}
+    labelLeft: 0
+  - displayName: Garras
+    trait: 2
+    art: Garras
+    normalText: "Tr\xEAs garras por pata."
+    anomalyText: Quatro garras por pata.
+    zone: {x: 240, y: 534, z: 260, w: 64}
+    labelLeft: 0
+  - displayName: "Bra\xE7os"
+    trait: 2
+    art: Bracos
+    normalText: "Barbatanas flex\xEDveis."
+    anomalyText: "Bra\xE7os compridos, com m\xE3os e dedos."
+    zone: {x: 88, y: 305, z: 104, w: 230}
+    labelLeft: 1
+  crestEyesOffset: {x: 42, y: 66}
+  inspectBlurSteps: 3
+  inspectBlurTint: {r: 0.5, g: 0.56, b: 0.66, a: 1}
+  inspectScreenColor: {r: 0.36, g: 0.52, b: 0.62, a: 1}
+  zoneColor: {r: 0.55, g: 0.95, b: 1, a: 1}
+  blinkWait: 1.1
+  blinkFrameTime: 0.11
+  inspectBreatheFps: 6
+  breatheWait: 0.6
+  bodyHintText: Escolhe a parte do corpo a analisar
+  machineHintText: 'Setas: outra parte     X: purgar     Esc: voltar'
+  bodyPadHelp: "Anal\xF3gico: escolher a parte     {X} analisar     {O} voltar"
+  machinePadHelp: "Anal\xF3gico: outra parte     {Q} purgar     {O} voltar"
   backpackUI: {fileID: 1965293340}
   backpack: {fileID: 197153642}
   traitUnlocks: {fileID: 197153644}
@@ -12525,6 +12743,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8736309886ef2f047bbd895de2192b2a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BackpackUI
+  cursorColor: {r: 0.35, g: 1, b: 1, a: 1}
+  cursorWidth: 7
+  padHelp: "Anal\xF3gico: escolher     {X} analisar     {O} fechar"
+  keysHint: 'Setas ou rato: escolher     Enter: analisar     Tab: fechar'
   backpack: {fileID: 197153642}
   panel: {fileID: 2114817591}
   grid: {fileID: 1234786614}
@@ -12778,6 +13000,60 @@ SpriteRenderer:
   m_WasSpriteAssigned: 1
   m_SpriteSortPoint: 0
   m_BlendShapeWeights: []
+--- !u!1 &2024231923
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2024231925}
+  - component: {fileID: 2024231924}
+  m_Layer: 0
+  m_Name: Efectos de profundidad
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &2024231924
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2024231923}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c4ce0236b415a71418f85d1b1911ec9a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DepthEffects
+  fogEnabled: 1
+  fogColor: {r: 0.4, g: 0.62, b: 0.78, a: 0.3}
+  fogSpeed: 0.25
+  dustEnabled: 1
+  dustCount: 70
+  dustColor: {r: 0.85, g: 0.95, b: 1, a: 0.55}
+  dustSize: {x: 0.025, y: 0.07}
+  raysEnabled: 1
+  raysColor: {r: 0.6, g: 0.85, b: 1, a: 0.28}
+  raysAngle: 14
+--- !u!4 &2024231925
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2024231923}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &2025039288
 GameObject:
   m_ObjectHideFlags: 0
@@ -13513,3 +13789,6 @@ SceneRoots:
   - {fileID: 1507689740}
   - {fileID: 1389794046}
   - {fileID: 505850521}
+  - {fileID: 991301887}
+  - {fileID: 2024231925}
+  - {fileID: 68604325}

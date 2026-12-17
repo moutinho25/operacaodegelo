@@ -8,7 +8,9 @@ public class AmbienceImport : AssetPostprocessor
     private void OnPreprocessAudio()
     {
         AudioImporter importer = (AudioImporter)assetImporter;
-        if (!assetPath.StartsWith("Assets/Resources/Ambiente/") || !importer.importSettingsMissing) return;
+        bool longSound = assetPath.StartsWith("Assets/Resources/Ambiente/") || assetPath.StartsWith("Assets/Resources/Sonidos/Largos/")
+                         || assetPath.StartsWith("Assets/Resources/Musica/");
+        if (!longSound || !importer.importSettingsMissing) return;
         AudioImporterSampleSettings s = importer.defaultSampleSettings;
         s.loadType = AudioClipLoadType.Streaming;
         s.compressionFormat = AudioCompressionFormat.Vorbis;

@@ -1,8 +1,9 @@
-using TMPro;
+﻿using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-// Barra de estamina de calor. Solo lee los datos de HeatStamina. Cuando queda poco calor, cambia de color y parpadea.
+// Barra de calor. Solo lee los datos de HeatStamina. Desde el 17/12 SUBE: vacía = fresco, llena = cocido.
+// Por dentro HeatStamina sigue igual (el aguante baja de 100 % a 0); aquí solo se enseña al revés.
 // Dos formas de uso:
 //  - Greybox: relleno rectangular cuyo ancho se ajusta.
 //  - Arte (HUD): relleno con Image Type = Filled; se anima con FillAnimation (suave, rastro, brillo de llama).
@@ -23,11 +24,13 @@ public class HeatBar : MonoBehaviour
 
     [Header("Colores")]
     public Color normalColor = new Color(1f, 0.55f, 0.1f);
-    [Tooltip("Color cuando queda poco calor.")]
-    public Color lowColor = new Color(0.4f, 0.75f, 1f);
+    [Tooltip("Color cuando está a punto de llenarse (parpadea).")]
+    public Color dangerColor = new Color(1f, 0.35f, 0.3f);
+    [Tooltip("Marcado: la barra sube con el calor. Desmarcado: baja, como antes.")]
+    public bool fillsUp = true;
 
-    [Header("Aviso de frío")]
-    [Tooltip("Por debajo de esta fracción (0.25 = 25 %) la barra avisa.")]
+    [Header("Aviso de peligro")]
+    [Tooltip("Cuando falta esta parte o menos para cocerse (0.25 = 25 %), la barra avisa.")]
     [Range(0f, 1f)] public float lowThreshold = 0.25f;
     [Tooltip("Parpadeos por segundo durante el aviso.")]
     [Min(0f)] public float blinkSpeed = 2f;
@@ -48,7 +51,8 @@ public class HeatBar : MonoBehaviour
         if (heat == null || fillImage == null) return;
 
         float t = Mathf.Clamp01(heat.Normalized);
-        Color color = t <= lowThreshold ? FillAnimation.Blink(lowColor, blinkSpeed, blinkMinAlpha) : normalColor;
+        Color color = t <= lowThreshold ? FillAnimation.Blink(dangerColor, blinkSpeed, blinkMinAlpha) : normalColor;
+        if (fillsUp) t = 1f - t;
 
         if (filledMode)
         {

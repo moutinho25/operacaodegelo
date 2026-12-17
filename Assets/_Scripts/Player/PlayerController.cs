@@ -60,11 +60,11 @@ public class PlayerController : MonoBehaviour
     [Tooltip("Cuánto asoma la cabeza por encima del borde estando colgado (unidades).")]
     public float ledgeHangHeadAbove = 0.15f;
     [Tooltip("Hasta cuánto por ENCIMA de la cabeza puede estar el borde para agarrarlo (unidades).")]
-    [Min(0f)] public float ledgeGrabAbove = 0.45f;   // 14/12: antes ledgeReachAbove 0,6 (agarraba demasiado)
+    [Min(0f)] public float ledgeReachUp = 0.3f;   // 17/12: antes ledgeGrabAbove 0,45 (ayudaba demasiado)
     [Tooltip("Altura mínima del borde, en fracción del cuerpo desde los pies (0,3 = como mínimo al 30 % de la altura). Más bajo que esto, no se agarra.")]
     [Range(0f, 1f)] public float ledgeMinHeight = 0.3f;
     [Tooltip("Saltando: distancia máxima (unidades) entre el jugador y la pared del borde para que el borde lo atraiga y se agarre.")]
-    [Min(0.01f)] public float ledgeGrabDistance = 0.45f;   // 14/12: antes ledgeMagnetDistance 0,7 (atraía demasiado)
+    [Min(0.01f)] public float ledgeReachSide = 0.3f;   // 17/12: antes ledgeGrabDistance 0,45 (ayudaba demasiado)
     [Tooltip("Saltando: segundos que tarda en ser atraído hasta el borde (más = se ve más cómo lo atrae).")]
     [Min(0.02f)] public float ledgeAirPullTime = 0.3f;
     [Tooltip("Saltando: segundos colgado sin poder hacer nada después de agarrarse, para que se entienda que se ha agarrado.")]
@@ -83,6 +83,10 @@ public class PlayerController : MonoBehaviour
     [Min(0f)] public float ledgeStandInset = 0.05f;
     [Tooltip("Segundos sin poder agarrar otro borde después de subir.")]
     [Min(0f)] public float ledgeCooldown = 0.15f;
+
+    [Header("Equilibrio en la esquina")]
+    [Tooltip("Al llegar caminando a un borde con caída, primero se para y se balancea (puede saltar o volver). Si se suelta la flecha y se vuelve a pulsar hacia el borde, se cuelga.")]
+    public bool balanceOnEdge = true;
 
     [Header("Rampas (deslizarse)")]
     [Tooltip("En suelos muy inclinados (p. ej. plataformas a 45°) el pingüino se desliza cuesta abajo sin poder pararse. Puede saltar.")]
@@ -121,6 +125,13 @@ public class PlayerController : MonoBehaviour
     // Apoyado en una rampa muy inclinada (se desliza). Normal del suelo de debajo.
     public bool OnSteepSlope { get; private set; }
     private Vector2 groundNormal = Vector2.up;
+    public Vector2 GroundNormal => groundNormal;
+
+    // Balanceándose en una esquina (estado Idle): lado de la caída (-1 / 1). Lo usa el PlayerAnimator.
+    public bool Balancing { get; private set; }
+    public int BalanceDirection { get; private set; } = 1;
+    public Vector2 BalanceCorner { get; private set; }   // punto exacto de la esquina
+    private bool balanceReleased;   // ya balanceándose, se soltó la flecha: la próxima pulsación lo cuelga
     public int WallDirection { get; private set; }   // -1 = pared a la izquierda, 1 = a la derecha, 0 = ninguna
     public int FacingDirection { get; private set; } = 1;
 
@@ -136,6 +147,10 @@ public class PlayerController : MonoBehaviour
     // no mueve al jugador: lanza OnWakeRequested para que se despierte primero.
     public bool IsAsleep { get; set; }
     public event Action OnWakeRequested;
+
+    // Debilitado por el contagio (lo pone Contagion): menos de 1 = anda a esa parte de su velocidad y no puede saltar
+    public float WeakenedSpeed { get; set; } = 1f;
+    public bool IsWeakened => WeakenedSpeed < 1f;
 
     // Bloqueo temporal (p. ej. mientras se despierta). Aparte de MovementLocked para no pisarse con la cámara.
     private float lockTimer;
@@ -266,6 +281,7 @@ public class PlayerController : MonoBehaviour
             .With("Negative", "<Keyboard>/leftArrow")
             .With("Positive", "<Keyboard>/rightArrow");
         moveAction.AddBinding("<Gamepad>/leftStick/x");
+        moveAction.AddBinding("<Gamepad>/dpad/x");
 
         jumpAction = new InputAction("Saltar", InputActionType.Button);
         jumpAction.AddBinding("<Keyboard>/space");
@@ -359,7 +375,12 @@ public class PlayerController : MonoBehaviour
         downHeld = downAction.IsPressed();
         upHeld = upAction.IsPressed();
 
-        if (jumpAction.WasPressedThisFrame())
+        if (IsWeakened)
+        {
+            moveInput *= WeakenedSpeed;
+            jumpBufferTimer = 0f;
+        }
+        else if (jumpAction.WasPressedThisFrame())
             jumpBufferTimer = jumpBufferTime;
         else
             jumpBufferTimer -= Time.deltaTime;
@@ -437,6 +458,8 @@ public class PlayerController : MonoBehaviour
         // Solo salta si de verdad está apoyado (o acaba de salir del borde)
         if (jumpBufferTimer > 0f && jumpIgnoreTimer <= 0f && (IsGrounded || coyoteTimer > 0f))
         {
+            // Desde el equilibrio sale parado: la tecla pulsada da la dirección del salto
+            if (Balancing) SetHorizontalVelocity(Mathf.Abs(moveInput) > InputDeadzone ? moveInput * moveSpeed : 0f);
             Jump();
             return;
         }
@@ -450,16 +473,43 @@ public class PlayerController : MonoBehaviour
         // En una rampa muy inclinada se desliza (sin control; saltar sí se puede, arriba)
         if (OnSteepSlope)
         {
+            Balancing = false;
             SlideOnSlope();
             return;
         }
 
+        if (balanceOnEdge && UpdateBalance()) return;
+
         // Caminando hacia un borde con caída: se descuelga en vez de caerse
-        if (Mathf.Abs(moveInput) > InputDeadzone && TryHangFromGround(moveInput > 0f ? 1 : -1))
+        if (!balanceOnEdge && Mathf.Abs(moveInput) > InputDeadzone && TryHangFromGround(moveInput > 0f ? 1 : -1))
             return;
 
         SetHorizontalVelocity(moveInput * moveSpeed);
         ChangeState(Mathf.Abs(moveInput) > InputDeadzone ? PlayerState.Walk : PlayerState.Idle);
+    }
+
+    // Equilibrio: parado en la esquina. Devuelve true si este paso ya está resuelto (balanceándose o colgándose).
+    private bool UpdateBalance()
+    {
+        bool pressing = Mathf.Abs(moveInput) > InputDeadzone;
+        int dir = pressing ? (moveInput > 0f ? 1 : -1) : (Balancing ? BalanceDirection : FacingDirection);
+        if (!TryHangFromGround(dir, true))
+        {
+            Balancing = false;
+            return false;
+        }
+
+        if (!Balancing || BalanceDirection != dir) balanceReleased = false;
+        Balancing = true;
+        BalanceDirection = dir;
+        FacingDirection = dir;
+        SetHorizontalVelocity(0f);
+        ChangeState(PlayerState.Idle);
+
+        // La primera pulsación lo deja balanceándose; soltar y volver a pulsar lo cuelga al momento
+        if (!pressing) balanceReleased = true;
+        else if (balanceReleased) TryHangFromGround(dir);
+        return true;
     }
 
     // FALL: en el aire. Velocidad de caída limitada.
@@ -616,7 +666,8 @@ public class PlayerController : MonoBehaviour
 
     // Caminando hacia un borde con caída debajo: en vez de caerse, se descuelga y queda colgado
     // de cara a la pared ('d' = hacia dónde camina; la pared queda detrás, en -d).
-    private bool TryHangFromGround(int d)
+    // onlyCheck: solo dice si podría, sin colgarse (lo usa el equilibrio).
+    private bool TryHangFromGround(int d, bool onlyCheck = false)
     {
         if (!ledgeClimbEnabled || !grabLedgeWhenWalking || ledgeCooldownTimer > 0f) return false;
 
@@ -647,6 +698,11 @@ public class PlayerController : MonoBehaviour
         if (Physics2D.OverlapBox(outCenter, checkSize, 0f, solidLayers)) return false;
         if (Physics2D.OverlapBox(hangCenter, checkSize, 0f, solidLayers)) return false;
 
+        if (onlyCheck)
+        {
+            BalanceCorner = new Vector2(faceX, ledgeY);
+            return true;
+        }
         BeginHang(-d, faceX, ledgeY, rb.position, outCenter - offset, hangCenter - offset, ledgeDropTime, ledgeHangTime);
         return true;
     }
@@ -661,9 +717,9 @@ public class PlayerController : MonoBehaviour
         if (rb.linearVelocity.y > ledgeMaxRiseSpeed) return false;
 
         Bounds b = col.bounds;
-        float probeTop = b.max.y + ledgeGrabAbove;
+        float probeTop = b.max.y + ledgeReachUp;
         float lowest = b.min.y + b.size.y * ledgeMinHeight;
-        float reach = b.extents.x + ledgeGrabDistance;   // desde el centro del cuerpo
+        float reach = b.extents.x + ledgeReachSide;   // desde el centro del cuerpo
 
         // 1. La pared del borde: rayos horizontales de arriba abajo; el primero que choca con una pared vertical
         RaycastHit2D face = default;
@@ -866,6 +922,7 @@ public class PlayerController : MonoBehaviour
 
         PlayerState previous = currentState;
         currentState = newState;
+        if (newState != PlayerState.Idle) Balancing = false;
         ApplyDebugColor();
         OnStateChanged?.Invoke(previous, newState);
     }

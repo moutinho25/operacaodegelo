@@ -49,6 +49,8 @@ public class LightMotes : MonoBehaviour
     private Texture2D texture;
     private Material material;
     private float clock;
+    private float[] visible;         // 1 = a la vista, 0 = detrás de una pared
+    private int wallMask;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void Register()
@@ -66,12 +68,15 @@ public class LightMotes : MonoBehaviour
     private void Start()
     {
         cam = Camera.main;
+        PlayerController player = FindAnyObjectByType<PlayerController>();
+        if (player != null) wallMask = player.solidLayers;
         Build();
     }
 
     private void Build()
     {
-        Sprite sprite = MakeGlow();
+        texture = MakeGlowTexture();
+        Sprite sprite = Sprite.Create(texture, new Rect(0, 0, texture.width, texture.height), new Vector2(0.5f, 0.5f), texture.width);
         Shader shader = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
         if (shader == null) shader = Shader.Find("Sprites/Default");
         if (shader != null) material = new Material(shader);
@@ -86,6 +91,7 @@ public class LightMotes : MonoBehaviour
         int total = swarms * motesPerSwarm;
         motes = new Transform[total];
         renderers = new SpriteRenderer[total];
+        visible = new float[total];
         for (int i = 0; i < total; i++)
         {
             var go = new GameObject("Luz");
@@ -109,6 +115,10 @@ public class LightMotes : MonoBehaviour
         Vector2 eye = cam.transform.position;
         Vector2 scroll = eye * (1f - parallax);   // lo que el grupo se desplaza en pantalla al mover la cámara
 
+        // Con la oscuridad puesta se dibujan encima de ella (si no, casi no se verían) y se apagan al pasar por una pared
+        bool dark = PlayerFireflies.DarknessActive;
+        int order = dark ? PlayerFireflies.MoteOrder : sortingOrder;
+
         for (int i = 0; i < motes.Length; i++)
         {
             int s = i / motesPerSwarm;
@@ -122,13 +132,16 @@ public class LightMotes : MonoBehaviour
 
             float blink = 0.5f + 0.5f * Mathf.Sin(turn * (3 + (int)(Rand(i, 2) * 5f)) + Rand(i, 3) * 6.283f);
             Color c = Color.Lerp(colorA, colorB, Rand(i, 4));
-            c.a = opacity * (1f - twinkle * blink);
+            bool hidden = dark && Physics2D.OverlapPoint(motes[i].position, wallMask);
+            visible[i] = Mathf.MoveTowards(visible[i], hidden ? 0f : 1f, Time.deltaTime * 5f);
+            c.a = opacity * (1f - twinkle * blink) * visible[i];
+            renderers[i].sortingOrder = order;
             renderers[i].color = c;
         }
     }
 
     // Vaivén en X e Y con un número entero de vueltas por bucle (entre min y max) y un desfase propio
-    private static Vector2 Wave(float turn, int seed, int min, int max)
+    internal static Vector2 Wave(float turn, int seed, int min, int max)
     {
         int range = max - min + 1;
         int kx = min + (int)(Rand(seed, 5) * range), ky = min + (int)(Rand(seed, 6) * range);
@@ -137,7 +150,7 @@ public class LightMotes : MonoBehaviour
     }
 
     // Número fijo entre 0 y 1 (siempre el mismo para la misma luz)
-    private static float Rand(int seed, int channel)
+    internal static float Rand(int seed, int channel)
     {
         float v = Mathf.Sin(seed * 12.9898f + channel * 78.233f) * 43758.5453f;
         return Mathf.Clamp(v - Mathf.Floor(v), 0f, 0.9999f);
@@ -151,10 +164,10 @@ public class LightMotes : MonoBehaviour
     }
 
     // Punto de luz: centro casi blanco y halo suave
-    private Sprite MakeGlow()
+    internal static Texture2D MakeGlowTexture()
     {
         const int n = 64;
-        texture = new Texture2D(n, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = "Luz mosquita" };
+        var texture = new Texture2D(n, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = "Luz mosquita" };
         var px = new Color32[n * n];
         for (int y = 0; y < n; y++)
             for (int x = 0; x < n; x++)
@@ -166,7 +179,7 @@ public class LightMotes : MonoBehaviour
             }
         texture.SetPixels32(px);
         texture.Apply();
-        return Sprite.Create(texture, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), n);
+        return texture;
     }
 
     private void OnDestroy()

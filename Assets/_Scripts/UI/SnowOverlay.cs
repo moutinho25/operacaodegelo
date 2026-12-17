@@ -17,6 +17,9 @@ public class SnowOverlay : MaskableGraphic
     [Tooltip("Cuánto se mecen de lado a lado.")]
     [Min(0f)] public float sway = 25f;
 
+    [Tooltip("Cuánto titila cada mota (0 = nada, 1 = llega a apagarse).")]
+    [Range(0f, 1f)] public float twinkle = 0f;
+
     private Texture2D dot;
     public override Texture mainTexture => dot != null ? dot : base.mainTexture;
 
@@ -24,10 +27,14 @@ public class SnowOverlay : MaskableGraphic
     {
         base.Awake();
         raycastTarget = false;
+        dot = MakeDot();
+    }
 
-        // Copo: círculo blanco con el borde difuminado
+    // Círculo blanco con el borde difuminado (también lo usa DepthDots)
+    public static Texture2D MakeDot()
+    {
         const int n = 32;
-        dot = new Texture2D(n, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+        Texture2D dot = new Texture2D(n, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
         for (int y = 0; y < n; y++)
             for (int x = 0; x < n; x++)
             {
@@ -35,6 +42,7 @@ public class SnowOverlay : MaskableGraphic
                 dot.SetPixel(x, y, new Color(1f, 1f, 1f, Mathf.SmoothStep(1f, 0f, d)));
             }
         dot.Apply();
+        return dot;
     }
 
     protected override void OnDestroy()
@@ -60,7 +68,8 @@ public class SnowOverlay : MaskableGraphic
             float half = Mathf.Lerp(size.x, size.y, near) * 0.5f;
             float y = r.yMax + margin - Mathf.Repeat(Rnd(i, 2f) * (r.height + margin * 2f) + time * Mathf.Lerp(fallSpeed.x, fallSpeed.y, near), r.height + margin * 2f);
             float x = r.xMin + Rnd(i, 3f) * r.width + Mathf.Sin(time * Mathf.Lerp(0.4f, 1f, Rnd(i, 4f)) + i) * sway;
-            Color32 c = new Color(color.r, color.g, color.b, color.a * opacity * Mathf.Lerp(0.5f, 1f, Rnd(i, 5f)));
+            Color32 c = new Color(color.r, color.g, color.b, color.a * opacity * Mathf.Lerp(0.5f, 1f, Rnd(i, 5f))
+                * (1f - twinkle * (0.5f + 0.5f * Mathf.Sin(time * Mathf.Lerp(0.8f, 2.2f, Rnd(i, 6f)) + i * 2f))));
 
             int v = vh.currentVertCount;
             vh.AddVert(new Vector3(x - half, y - half), c, new Vector2(0f, 0f));

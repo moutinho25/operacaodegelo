@@ -6,14 +6,28 @@ using UnityEngine;
 public static class LightMotesMenu
 {
     [MenuItem("Degelo/Poner luces mosquita en el nivel")]
-    private static void Add()
+    private static void AddBackground() => Add<LightMotes>("Luces mosquita");
+
+    [MenuItem("Degelo/Poner mosquitas del jugador en el nivel")]
+    private static void AddPlayer() => Add<PlayerFireflies>("Mosquitas del jugador");
+
+    [MenuItem("Degelo/Poner viñeta en el nivel")]
+    private static void AddVignette() => Add<ScreenVignette>("Viñeta");
+
+    [MenuItem("Degelo/Poner efectos de profundidad en el nivel")]
+    private static void AddDepth() => Add<DepthEffects>("Efectos de profundidad");
+
+    [MenuItem("Degelo/Poner degradado en las paredes negras")]
+    private static void AddWallFade() => Add<WallFade>("Degradado de paredes");
+
+    private static void Add<T>(string objectName) where T : MonoBehaviour
     {
         if (EditorApplication.isPlaying) { EditorUtility.DisplayDialog("Luces", "Sal del modo Play primero.", "OK"); return; }
-        LightMotes motes = Object.FindAnyObjectByType<LightMotes>(FindObjectsInactive.Include);
+        T motes = Object.FindAnyObjectByType<T>(FindObjectsInactive.Include);
         if (motes == null)
         {
-            motes = new GameObject("Luces mosquita").AddComponent<LightMotes>();
-            Undo.RegisterCreatedObjectUndo(motes.gameObject, "Luces mosquita");
+            motes = new GameObject(objectName).AddComponent<T>();
+            Undo.RegisterCreatedObjectUndo(motes.gameObject, objectName);
             EditorSceneManager.MarkSceneDirty(motes.gameObject.scene);
         }
         Selection.activeGameObject = motes.gameObject;

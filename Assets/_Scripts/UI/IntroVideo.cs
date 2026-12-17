@@ -12,9 +12,10 @@ using UnityEngine.Video;
 // Usa el primer vídeo que encuentre en Assets/StreamingAssets (mp4, webm o mov). Si no hay, no pasa nada.
 public class IntroVideo : MonoBehaviour
 {
-    // Vídeo SIN sonido hasta tener la versión definitiva: entonces se pone a true
-    private const bool WithSound = false;
-    private const string SeenKey = "degelo_intro_vista";
+    // El vídeo trae su propio sonido (a false: sin él, y GameAudio pone introMusic)
+    public static readonly bool WithSound = true;
+    private const float VideoVolume = 0.9f;   // se multiplica por el volumen de efectos de las opciones
+    private const string SeenKey = "degelo_intro_vista_2";   // cambiarla con cada vídeo nuevo, para que se vea otra vez
     private const float PrepareTimeout = 8f;   // si el vídeo no carga en este tiempo, se sigue sin él
 
     // Segundo del vídeo que se queda de fondo y desde el que empieza (antes sale en negro)
@@ -76,12 +77,21 @@ public class IntroVideo : MonoBehaviour
         IsPlaying = true;
         GetComponent<Canvas>().sortingOrder = 2000;
 
-        GameObject skip = menu.MakeButton("Saltar vídeo", 0f, Finish, transform);
+        if (WithSound)
+        {
+            video.SetDirectAudioVolume(0, VideoVolume * SoundOptions.SfxVolume);
+            video.SetDirectAudioMute(0, false);
+        }
+
+        GameObject skip = menu.MakeStoneButton("Saltar vídeo", "Saltar", Finish, transform);
         RectTransform r = skip.GetComponent<RectTransform>();
         r.anchorMin = r.anchorMax = r.pivot = new Vector2(1f, 0f);   // abajo a la derecha
-        r.anchoredPosition = new Vector2(-50f, 50f);
-        r.sizeDelta = new Vector2(300f, 64f);
-        if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(skip);
+        r.anchoredPosition = new Vector2(-40f, 30f);
+        r.sizeDelta = skip.GetComponent<Image>().sprite != null ? new Vector2(390f, 130f) : new Vector2(300f, 64f);
+        Image pad = PadIcons.MakeImage("X", skip.transform, 80f);   // a la izquierda del botón, solo con mando
+        pad.rectTransform.anchorMin = pad.rectTransform.anchorMax = new Vector2(0f, 0.5f);
+        pad.rectTransform.anchoredPosition = new Vector2(-50f, 0f);
+        if (EventSystem.current != null && GameInput.UsingGamepad) EventSystem.current.SetSelectedGameObject(skip);
 
         video.Play();
     }
@@ -110,6 +120,12 @@ public class IntroVideo : MonoBehaviour
         video.renderMode = VideoRenderMode.RenderTexture;
         video.timeUpdateMode = VideoTimeUpdateMode.UnscaledGameTime;   // el juego está parado (timeScale 0)
         video.audioOutputMode = WithSound ? VideoAudioOutputMode.Direct : VideoAudioOutputMode.None;
+        if (WithSound)
+        {
+            video.controlledAudioTrackCount = 1;
+            video.EnableAudioTrack(0, true);
+            video.SetDirectAudioMute(0, true);   // callado mientras está parado de fondo; Begin lo enciende
+        }
         video.prepareCompleted += HandlePrepared;
         video.sendFrameReadyEvents = true;
         video.frameReady += (_, frame) => { if (frame >= HoldFrame) HoldMenuFrame(); };
@@ -146,9 +162,9 @@ public class IntroVideo : MonoBehaviour
     {
         if (started)
         {
-            // Esc o Start también lo saltan (Enter y el botón del mando pulsan el botón)
-            if ((Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
-                || (Gamepad.current != null && Gamepad.current.startButton.wasPressedThisFrame))
+            // Esc, Enter o Options y X del mando también lo saltan
+            if ((Keyboard.current != null && (Keyboard.current.escapeKey.wasPressedThisFrame || Keyboard.current.enterKey.wasPressedThisFrame))
+                || (Gamepad.current != null && (Gamepad.current.startButton.wasPressedThisFrame || Gamepad.current.buttonSouth.wasPressedThisFrame)))
                 Finish();
             return;
         }

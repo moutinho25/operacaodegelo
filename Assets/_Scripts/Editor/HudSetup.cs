@@ -1,4 +1,4 @@
-using UnityEditor;
+﻿using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.UI;
@@ -96,7 +96,7 @@ public static class HudSetup
         heatBar.fillImage = heatImage;
         heatBar.label = null;
         heatBar.normalColor = Color.white;                       // el dibujo ya tiene su color
-        heatBar.lowColor = new Color(0.55f, 0.8f, 1f);          // poco calor: se enfría (azul) y parpadea
+        heatBar.dangerColor = new Color(1f, 0.35f, 0.3f);       // a punto de cocerse: rojo y parpadea
         heatBar.fillAnimation = new FillAnimation { trailImage = heatTrail, flicker = true, shimmerAmount = 0.15f, shimmerSpeed = 1.2f };
 
         StaminaBar staminaBar = staminaRoot.gameObject.AddComponent<StaminaBar>();

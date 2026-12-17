@@ -96,6 +96,11 @@ public class PauseMenu : MonoBehaviour
     private bool mainMode;
     [Tooltip("Altura del título respecto al centro de la pantalla (referencia 1920×1080).")]
     public float mainTitleY = 220f;
+    [Tooltip("Título dibujado (Resources/Menu/Titulo) del menú principal: altura del centro y alto.")]
+    public float titleArtY = 345f;
+    public float titleArtHeight = 365f;
+    private static Texture2D TitleArt => Resources.Load<Texture2D>("Menu/Titulo");
+    private float TitleY => TitleArt != null ? titleArtY : mainTitleY;
     [Tooltip("Color del borde del título, para que se lea sobre cualquier fondo.")]
     public Color mainTitleOutline = new Color(0.04f, 0.14f, 0.22f);
     private CanvasGroup titleGroup;   // el título y su borde
@@ -103,13 +108,15 @@ public class PauseMenu : MonoBehaviour
     private System.Collections.Generic.List<GameObject> ActiveButtons => mainMode ? mainButtons : buttons;
     private RectTransform CurrentTitle => mainMode ? (RectTransform)titleGroup.transform
         : lettersImage != null ? lettersImage.rectTransform : null;
-    private Vector2 TitleRestPos => mainMode ? new Vector2(0f, mainTitleY) : lettersRestPos;
+    private Vector2 TitleRestPos => mainMode ? new Vector2(0f, TitleY) : lettersRestPos;
 
     // True con la pausa, el menú principal o la pantalla de inicio y su vídeo (la mochila no se abre entonces)
-    public static bool AnyOpen => menuOpen || MainMenuStartup.Busy;
+    public static bool AnyOpen => menuOpen || MainMenuStartup.Busy || DepthScreen.Busy || DemoEndScreen.Showing;
     private static bool menuOpen;
+    // True solo en la pausa de verdad (no en el menú principal) y hasta que empieza a cerrarse: la usa la música de pausa
+    public static bool PauseShown { get; private set; }
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    private static void ResetStatics() => menuOpen = false;
+    private static void ResetStatics() => menuOpen = PauseShown = false;
 
     private void SetTitleAlpha(float a)
     {
@@ -157,11 +164,13 @@ public class PauseMenu : MonoBehaviour
     // así parece que el hielo se cierra desde los bordes.
     private void SetIce(float progress, float alpha)
     {
+        if (atmosphere != null) atmosphere.Alpha = alpha;   // la neblina entra y sale con la escarcha
         if (iceImage == null) return;
         icePos = Mathf.Clamp01(progress);
         iceImage.rectTransform.localScale = Vector3.one * Mathf.Lerp(iceStartScale, 1f, icePos);
         iceImage.color = new Color(1f, 1f, 1f, alpha);
     }
+    private MenuAtmosphere atmosphere;
     private OptionsPanel options;
     private RenderTexture blurTexture;
 
@@ -205,12 +214,23 @@ public class PauseMenu : MonoBehaviour
     private void OnDestroy()
     {
         pauseAction.Dispose();
+        foreach (Sprite s in stoneSprites) if (s != null) Destroy(s);
         ReleaseBlur();
     }
 
     private void Update()
     {
         UpdateSoundFade();
+        if (DepthScreen.Busy || DemoEndScreen.Showing) return;   // pantallas de profundidad y final de la demo
+        UpdateSelection();
+        UpdatePadHelp();
+        // B del mando: de las opciones al menú, y de la pausa al juego
+        if (IsPaused && !closing && routine == null && Gamepad.current != null && Gamepad.current.buttonEast.wasPressedThisFrame)
+        {
+            if (options != null && options.gameObject.activeInHierarchy) HideOptions();
+            else if (!mainMode) Resume();
+            return;
+        }
         if (!pauseAction.WasPressedThisFrame()) return;
         if (options != null && options.gameObject.activeInHierarchy) { HideOptions(); return; }   // Esc cierra las opciones
         if (mainMode) return;   // en el menú principal Esc no hace nada más
@@ -221,7 +241,8 @@ public class PauseMenu : MonoBehaviour
     // No se pausa con la mochila abierta ni durante el paso de nivel
     private bool CanPause()
     {
-        if (LevelTransition.Busy || MainMenuStartup.Busy) return false;
+        if (LevelTransition.Busy || MainMenuStartup.Busy || ScientistDialog.Busy) return false;
+        if (Time.frameCount <= BackpackUI.ClosedFrame + 1) return false;   // el mismo Esc que cerró la mochila
         foreach (BackpackUI ui in FindObjectsByType<BackpackUI>(FindObjectsSortMode.None))
             if (ui.IsOpen) return false;
         return true;
@@ -232,6 +253,7 @@ public class PauseMenu : MonoBehaviour
         if (IsPaused) return;
         IsPaused = true;
         menuOpen = true;
+        PauseShown = !mainMode;
         timeScaleBefore = Time.timeScale;
         Time.timeScale = 0f;
         AudioListener.pause = true;
@@ -243,6 +265,7 @@ public class PauseMenu : MonoBehaviour
     public void Resume()
     {
         if (!IsPaused || closing) return;
+        PauseShown = false;
         if (isActiveAndEnabled) PlaySound(pauseOffClip);
         if (routine != null) StopCoroutine(routine);
         routine = null;
@@ -311,6 +334,7 @@ public class PauseMenu : MonoBehaviour
         closing = false;
         IsPaused = false;
         menuOpen = false;
+        PauseShown = false;
         mainMode = false;
         Time.timeScale = timeScaleBefore;
         AudioListener.pause = false;
@@ -442,23 +466,31 @@ public class PauseMenu : MonoBehaviour
 
         // Escarcha y letras: mismo tamaño que el dibujo (2880×1800), cubriendo la pantalla sin deformarse
         iceImage = Covering("Escarcha", root.transform, ice);
+        atmosphere = MenuAtmosphere.Create(root.transform);   // detrás de las letras y los botones
         if (letters != null) lettersImage = Covering("Letras PAUSA", root.transform, letters);
 
         // Botones de la pausa
-        float y = buttonsTopY;
-        foreach (var entry in new (string, UnityEngine.Events.UnityAction)[] { ("Continuar", Resume), ("Opções", ShowOptions), ("Sair do jogo", QuitGame) })
-        {
-            buttons.Add(MakeButton(entry.Item1, y, entry.Item2, root.transform));
-            y -= buttonSize.y + buttonSpacing;
-        }
+        buttons.Add(MakeStoneButton("Jogar", "Jogar", Resume));
+        buttons.Add(MakeStoneButton("Opções", "Opcoes", ShowOptions));
+        buttons.Add(MakeStoneButton("Sair", "Sair", QuitGame));
+        LayoutStone(buttons, pauseButtonsTop);
 
         // Menú principal: título y sus botones (LayoutMainButtons los coloca)
-        titleGroup = MakeTitle(root.transform);
-        mainButtons.Add(MakeButton("Continuar", 0f, StartGame, root.transform));
-        newGameButton = MakeButton("Novo jogo", 0f, NewGame, root.transform);
+        titleGroup = MakeTitle(root.transform, titleArtY, titleArtHeight);
+        mainButtons.Add(MakeStoneButton("Jogar", "Jogar", StartGame));
+        newGameButton = MakeStoneButton("Novo jogo", null, NewGame);
         mainButtons.Add(newGameButton);
-        mainButtons.Add(MakeButton("Opções", 0f, ShowOptions, root.transform));
-        mainButtons.Add(MakeButton("Sair do jogo", 0f, QuitGame, root.transform));
+        mainButtons.Add(MakeStoneButton("Opções", "Opcoes", ShowOptions));
+        mainButtons.Add(MakeStoneButton("Sair", "Sair", QuitGame));
+
+        padHelpText = MakeText("Ayuda del mando", root.transform, "", 34f);
+        padHelpText.fontStyle = FontStyles.Bold;
+        padHelpText.alignment = TextAlignmentOptions.Right;
+        padHelpText.enabled = false;
+        RectTransform help = padHelpText.rectTransform;
+        help.anchorMin = help.anchorMax = help.pivot = new Vector2(1f, 0f);
+        help.anchoredPosition = new Vector2(-70f, 45f);
+        help.sizeDelta = new Vector2(800f, 60f);
 
         options = OptionsPanel.Create(this, root.transform, HideOptions);
 
@@ -467,14 +499,37 @@ public class PauseMenu : MonoBehaviour
 
     private GameObject newGameButton;
 
-    // Título de texto con borde oscuro: ocho copias desplazadas debajo y la clara encima
-    public CanvasGroup MakeTitle(Transform parent)
+    // Ayuda del mando, abajo a la derecha (en las opciones no: tienen la suya)
+    [Header("Ayuda del mando")]
+    public string pausePadHelp = "{X} escolher     {O} voltar ao jogo";
+    public string mainPadHelp = "{X} escolher";
+    private TextMeshProUGUI padHelpText;
+
+    private void UpdatePadHelp()
+    {
+        if (padHelpText == null || !IsPaused) return;
+        padHelpText.enabled = GameInput.UsingGamepad && !closing && routine == null && !options.gameObject.activeSelf;
+        if (padHelpText.enabled) PadIcons.SetText(padHelpText, mainMode ? mainPadHelp : pausePadHelp);
+    }
+
+    // Título dibujado, con destello. Sin el dibujo: texto con borde oscuro (ocho copias debajo y la clara encima)
+    public CanvasGroup MakeTitle(Transform parent, float artY, float artHeight)
     {
         GameObject go = new GameObject("Título", typeof(RectTransform), typeof(CanvasGroup));
         go.transform.SetParent(parent, false);
         CanvasGroup group = go.GetComponent<CanvasGroup>();
         group.blocksRaycasts = false;
-        ((RectTransform)go.transform).anchoredPosition = new Vector2(0f, mainTitleY);
+        ((RectTransform)go.transform).anchoredPosition = new Vector2(0f, TitleArt != null ? artY : mainTitleY);
+        if (TitleArt != null)
+        {
+            RawImage art = new GameObject("Dibujo", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
+            art.transform.SetParent(go.transform, false);
+            art.texture = TitleArt;
+            art.raycastTarget = false;
+            art.rectTransform.sizeDelta = new Vector2(artHeight * art.texture.width / art.texture.height, artHeight);
+            art.gameObject.AddComponent<MenuTitleShine>();
+            return group;
+        }
         for (int i = 0; i <= 8; i++)
         {
             bool top = i == 8;
@@ -495,18 +550,78 @@ public class PauseMenu : MonoBehaviour
         titleGroup.gameObject.SetActive(show && mainMode);
     }
 
-    // Sin partida guardada: "Jogar" y sin "Novo jogo" (serían lo mismo)
+    // ---------- Botones de piedra (dibujos de Resources/Menu: normal, encima y pulsado) ----------
+
+    [Header("Botones de piedra")]
+    [Tooltip("Ancho y alto máximos de cada botón (referencia 1920×1080). Si hay muchos, se encogen para caber.")]
+    public Vector2 stoneSize = new Vector2(630f, 213f);
+    [Tooltip("Altura donde empiezan los botones en la pausa y en el menú principal (0 = centro de la pantalla).")]
+    public float pauseButtonsTop = 212f;
+    public float mainButtonsTop = 150f;
+    [Tooltip("Color de las letras de los botones sin dibujo propio (Novo jogo).")]
+    public Color stoneTextColor = new Color(0.2f, 0.28f, 0.36f);
+    private const float StoneBottom = -505f;
+    private readonly System.Collections.Generic.List<Sprite> stoneSprites = new System.Collections.Generic.List<Sprite>();
+
+    private Sprite StoneSprite(string art, string state)
+    {
+        Texture2D tex = Resources.Load<Texture2D>($"Menu/{art}_{state}");
+        if (tex == null) return null;
+        Sprite sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
+        stoneSprites.Add(sprite);
+        return sprite;
+    }
+
+    // art = nombre del dibujo; null = piedra vacía con el texto escrito encima
+    public GameObject MakeStoneButton(string label, string art, UnityEngine.Events.UnityAction onClick, Transform parent = null)
+    {
+        GameObject go = MakeButton(label, 0f, onClick, parent != null ? parent : root.transform);
+        string file = art ?? "Vacio";
+        Sprite normal = StoneSprite(file, "Normal");
+        if (normal == null) return go;   // sin dibujos: el botón sencillo de siempre
+
+        Image image = go.GetComponent<Image>();
+        image.sprite = normal;
+        image.color = Color.white;
+        Button button = go.GetComponent<Button>();
+        button.transition = Selectable.Transition.SpriteSwap;
+        Sprite over = StoneSprite(file, "Encima");
+        button.spriteState = new SpriteState { highlightedSprite = over, selectedSprite = over, pressedSprite = StoneSprite(file, "Pulsado") };
+
+        go.AddComponent<MenuButtonMotion>();
+
+        TextMeshProUGUI text = go.GetComponentInChildren<TextMeshProUGUI>(true);
+        if (art != null) Destroy(text.gameObject);
+        else
+        {
+            text.text = label.ToUpperInvariant();
+            text.color = stoneTextColor;
+            text.fontStyle = FontStyles.Bold;
+        }
+        return go;
+    }
+
+    // Coloca los botones en columna desde top hacia abajo, encogidos si no caben
+    private void LayoutStone(System.Collections.Generic.List<GameObject> list, float top)
+    {
+        float pitch = Mathf.Min(stoneSize.y * 1.055f, (top - StoneBottom) / Mathf.Max(1, list.Count));
+        float height = pitch / 1.055f;
+        for (int i = 0; i < list.Count; i++)
+        {
+            RectTransform rect = list[i].GetComponent<RectTransform>();
+            rect.sizeDelta = new Vector2(height * stoneSize.x / stoneSize.y, height);
+            rect.anchoredPosition = new Vector2(0f, top - pitch * (i + 0.5f));
+            TextMeshProUGUI text = list[i].GetComponentInChildren<TextMeshProUGUI>(true);
+            if (text != null) text.fontSize = height * 0.33f;
+            if (list[i].TryGetComponent(out MenuButtonMotion motion)) motion.delay = i * 0.06f;
+        }
+    }
+
+    // Sin partida guardada no sale "Novo jogo" (sería lo mismo que Jogar)
     private void LayoutMainButtons()
     {
         bool hasSave = SaveGame.HasSave;
-        mainButtons[0].GetComponentInChildren<TextMeshProUGUI>(true).text = hasSave ? "Continuar" : "Jogar";
-        float y = buttonsTopY;
-        foreach (GameObject b in mainButtons)
-        {
-            if (b == newGameButton && !hasSave) continue;
-            b.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, y);
-            y -= buttonSize.y + buttonSpacing;
-        }
+        LayoutStone(mainButtons.FindAll(b => b != newGameButton || hasSave), mainButtonsTop);
     }
 
     private void ShowButtons()
@@ -594,30 +709,91 @@ public class PauseMenu : MonoBehaviour
         es.transform.SetParent(transform, false);
     }
 
-    // Para el mando y el teclado: el primer botón queda marcado
+    // Solo hay un botón encendido: con el ratón, el que tiene debajo; con teclado o mando, el seleccionado.
+    // (Antes el primero se seleccionaba siempre y "Jogar" se quedaba encendido aunque el ratón estuviera en otro.)
+    private bool navigating;   // lo último que se usó en el menú fue el teclado o el mando
+
     private void SelectFirstButton()
     {
-        if (EventSystem.current != null && ActiveButtons.Count > 0)
-            EventSystem.current.SetSelectedGameObject(ActiveButtons[0]);
+        if (EventSystem.current != null)
+            EventSystem.current.SetSelectedGameObject((navigating || GameInput.UsingGamepad) && ActiveButtons.Count > 0 ? ActiveButtons[0] : null);
+    }
+
+    private void UpdateSelection()
+    {
+        EventSystem es = EventSystem.current;
+        if (!IsPaused || closing || routine != null || es == null) return;
+
+        Mouse mouse = Mouse.current;
+        // Con el botón pulsado no se toca: se puede estar arrastrando una barra de las opciones
+        if (mouse != null && !mouse.leftButton.isPressed
+            && !GameInput.UsingGamepad && (mouse.delta.ReadValue().sqrMagnitude > 0f || mouse.leftButton.wasReleasedThisFrame))
+        {
+            navigating = false;
+            if (es.currentSelectedGameObject != null) es.SetSelectedGameObject(null);
+            return;
+        }
+
+        if (!NavigationPressed()) return;
+        navigating = true;
+        // El botón que se quedó debajo del ratón se apaga: solo brilla el elegido con el mando o las flechas
+        foreach (Selectable s in root.GetComponentsInChildren<Selectable>())
+            s.OnPointerExit(new PointerEventData(es));
+        GameObject current = es.currentSelectedGameObject;
+        if (current != null && current.activeInHierarchy) return;
+        // Primera flecha: se marca el primer botón a la vista (del menú o de las opciones)
+        foreach (Selectable s in root.GetComponentsInChildren<Selectable>())
+            if (s.IsInteractable()) { es.SetSelectedGameObject(s.gameObject); return; }
+    }
+
+    private static bool NavigationPressed()
+    {
+        Keyboard k = Keyboard.current;
+        if (k != null && (k.upArrowKey.wasPressedThisFrame || k.downArrowKey.wasPressedThisFrame || k.leftArrowKey.wasPressedThisFrame
+            || k.rightArrowKey.wasPressedThisFrame || k.wKey.wasPressedThisFrame || k.sKey.wasPressedThisFrame)) return true;
+        Gamepad g = Gamepad.current;
+        return g != null && (g.leftStick.ReadValue().magnitude > 0.5f || g.dpad.ReadValue().magnitude > 0.5f
+            || g.buttonSouth.wasPressedThisFrame);
     }
 
     // Continuar / Jogar del menú principal
-    private void StartGame() => Resume();
+    [Header("Profundidad al empezar partida")]
+    public string depthTitle = "NÍVEL 1";
+    [Tooltip("Metros de los que sale y a los que llega (en positivo).")]
+    public float depthFrom = 0f;
+    public float depthTo = 350f;
+
+    // Sin partida guardada se empieza de cero: antes sale la pantalla de profundidad
+    private void StartGame()
+    {
+        if (closing || DepthScreen.Busy) return;
+        if (!SaveGame.HasSave && UnityEngine.SceneManagement.SceneManager.GetActiveScene().buildIndex == 0) PlayDepth(CloseNow);
+        else Resume();
+    }
+
+    private void PlayDepth(System.Action covered)
+    {
+        if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+        DepthScreen.Play(this, depthTitle, depthFrom, depthTo, covered);
+    }
 
     // Novo jogo: borra el guardado y empieza desde el primer nivel
     private void NewGame()
     {
-        if (closing) return;
+        if (closing || DepthScreen.Busy) return;
         SaveGame.Clear();
-        CloseNow();
-        UnityEngine.SceneManagement.SceneManager.LoadScene(0);
+        PlayDepth(() =>
+        {
+            CloseNow();
+            UnityEngine.SceneManagement.SceneManager.LoadScene(0);
+        });
     }
 
     private void ShowOptions()
     {
         foreach (GameObject b in ActiveButtons) b.SetActive(false);
         ShowTitle(false);
-        options.Show();
+        options.Show(navigating || GameInput.UsingGamepad);
     }
 
     private void HideOptions()

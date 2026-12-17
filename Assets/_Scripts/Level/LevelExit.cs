@@ -42,6 +42,16 @@ public class LevelExit : MonoBehaviour
     [Tooltip("Parte final de la salida (y primera de la llegada) en la que se funde a negro.")]
     [Range(0.05f, 1f)] public float blackFraction = 0.35f;
 
+    [Header("Pantalla de profundidad (entre los dos niveles)")]
+    public string depthTitle = "NÍVEL 2";
+    [Tooltip("Metros de los que sale y a los que llega (en positivo). Iguales = sin pantalla.")]
+    public float depthFrom = 350f;
+    public float depthTo = 600f;
+
+    [Header("Final de la demo")]
+    [Tooltip("Marcado: en vez de cargar otro nivel, sale \"FIM DA DEMO\" y se vuelve al menú (DemoEndScreen).")]
+    public bool endOfDemo = false;
+
     [Tooltip("Escribe en la Consola cuándo entra el jugador en la zona y por qué no salta (para ajustar).")]
     public bool debugLog = false;
 
@@ -78,7 +88,9 @@ public class LevelExit : MonoBehaviour
     {
         if (player == null || playerCollider == null || LevelTransition.Busy) return;
 
-        bool inside = zone.bounds.Intersects(playerCollider.bounds);
+        // Solo X e Y: si la zona está a otra Z que el jugador, Bounds.Intersects diría siempre que no
+        Bounds z = zone.bounds, p = playerCollider.bounds;
+        bool inside = z.min.x <= p.max.x && z.max.x >= p.min.x && z.min.y <= p.max.y && z.max.y >= p.min.y;
         if (debugLog && inside != wasInside)
             Debug.Log($"LevelExit: jugador {(inside ? "dentro" : "fuera")} (estado {player.CurrentState}).", this);
         wasInside = inside;
