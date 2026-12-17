@@ -5,7 +5,7 @@ using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 // Final de la demo: al bajar por el pozo de la última columna del Nivel 2, el pingüino se desliza solo como en el paso
-// del Nivel 1 al 2 (LevelExit con endOfDemo) y sale "FIM DA DEMO". Al pulsar algo se vuelve al menú principal.
+// del Nivel 1 al 2 (LevelExit con endOfDemo) y sale "FIM DA DEMO". Después salen los créditos (CreditsRoll) y se vuelve al menú principal.
 // La zona de salida se crea sola junto a la pieza N2_9; si hay en la escena un LevelExit con End Of Demo, se usa ese.
 public class DemoEndScreen : MonoBehaviour
 {
@@ -16,6 +16,8 @@ public class DemoEndScreen : MonoBehaviour
 
     [Tooltip("Segundos que hay que esperar antes de poder salir.")]
     [Min(0f)] public float minimumTime = 1.5f;
+    [Tooltip("Si no se pulsa nada, los créditos salen solos a los segundos que ponga aquí.")]
+    [Min(1f)] public float autoCredits = 8f;
     [Min(0.05f)] public float fadeTime = 0.9f;
 
     public static bool Showing { get; private set; }
@@ -54,6 +56,7 @@ public class DemoEndScreen : MonoBehaviour
     // ---------- Pantalla ----------
 
     private CanvasGroup all, hintGroup;
+    private PauseMenu menu;
 
     // La llama LevelTransition con la pantalla en negro
     public static void Show()
@@ -69,8 +72,9 @@ public class DemoEndScreen : MonoBehaviour
         s.StartCoroutine(s.Run());
     }
 
-    private void Build(PauseMenu menu)
+    private void Build(PauseMenu pauseMenu)
     {
+        menu = pauseMenu;
         Canvas canvas = GetComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
         canvas.sortingOrder = 1200;
@@ -94,7 +98,7 @@ public class DemoEndScreen : MonoBehaviour
         MakeText(menu, r, "FIM DA DEMO", 130f, -35f, new Color(0.85f, 0.95f, 1f));
         MakeText(menu, r, "Obrigado por jogares!", 64f, -160f, new Color(0.98f, 0.82f, 0.5f));
 
-        TextMeshProUGUI hint = MakeText(menu, r, "Prima qualquer botão para voltar ao menu", 34f, -400f, new Color(0.85f, 0.95f, 1f));
+        TextMeshProUGUI hint = MakeText(menu, r, "Prima qualquer botão para continuar", 34f, -400f, new Color(0.85f, 0.95f, 1f));
         hintGroup = hint.gameObject.AddComponent<CanvasGroup>();
         hintGroup.alpha = 0f;
     }
@@ -127,7 +131,7 @@ public class DemoEndScreen : MonoBehaviour
             clock += Time.unscaledDeltaTime;
             if (clock > minimumTime) hintGroup.alpha = 0.65f - 0.35f * Mathf.Cos((clock - minimumTime) * Mathf.PI);
         }
-        while (clock < minimumTime || !StartScreen.AnyKeyPressed());
+        while (clock < minimumTime || (clock < autoCredits && !StartScreen.AnyKeyPressed()));
 
         for (float t = 0f; t < fadeTime * 0.5f; t += Time.unscaledDeltaTime)
         {
@@ -135,6 +139,9 @@ public class DemoEndScreen : MonoBehaviour
             yield return null;
         }
         all.alpha = 0f;
+        all.gameObject.SetActive(false);
+
+        yield return CreditsRoll.Create(menu, transform).Run();
         Time.timeScale = 1f;
 
         // El negro se queda hasta que el nivel guardado está cargado y el menú va a abrirse
