@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -9,7 +9,9 @@ using UnityEngine;
 // Con el primer contagio, los infiltrados se "quitan la máscara" (PenguinData.Unmask):
 //   - dejan de contar como aliados para la progresión,
 //   - drenan la estamina física sin parar y bloquean su regeneración,
-//   - si la estamina llega a 0 mientras drenan, el jugador muere.
+//   - si la estamina llega a 0 mientras drenan, el jugador queda debilitado (muy lento y sin saltar) hasta purgarlos
+//     a todos, llegar a un checkpoint o reaparecer. No mata.
+// La primera vez que hay un contagio, el cientista lo explica (ScientistDialog.ExplainContagion).
 // Se para dentro de los checkpoints, con la mochila abierta (Time.timeScale = 0) y mientras el jugador está muerto.
 // Los checkpoints avisan con SetInCheckpoint al entrar y salir.
 [RequireComponent(typeof(Backpack))]
@@ -25,8 +27,8 @@ public class Contagion : MonoBehaviour
     [Min(0f)] public float staminaDrainPerInfiltrator = 2f;
     [Tooltip("Mientras drenan, la estamina no se regenera en el suelo.")]
     public bool blockRegenWhileDraining = true;
-    [Tooltip("Morir si la estamina llega a 0 mientras los infiltrados drenan.")]
-    public bool killAtZero = true;
+    [Tooltip("Con la estamina a 0 mientras drenan, el jugador va a esta parte de su velocidad (0,3 = al 30 %) y no puede saltar.")]
+    [Range(0.05f, 1f)] public float weakenedSpeed = 0.3f;
 
     [Header("Estado actual (solo lectura)")]
     [SerializeField] private bool inCheckpoint;
@@ -47,6 +49,7 @@ public class Contagion : MonoBehaviour
     private InfiltratorRules infiltratorRules;
     private PlayerRespawn respawn;
     private PhysicalStamina stamina;
+    private PlayerController player;
 
     private void Awake()
     {
@@ -54,14 +57,18 @@ public class Contagion : MonoBehaviour
         infiltratorRules = GetComponent<InfiltratorRules>();
         respawn = GetComponent<PlayerRespawn>();
         stamina = GetComponent<PhysicalStamina>();
+        player = GetComponent<PlayerController>();
     }
 
     private void Update()
     {
+        if (ScientistDialog.Busy) return;   // mientras habla el cientista no avanza nada
         bool draining = ShowWarning;
         if (stamina != null) stamina.RegenBlocked = draining && blockRegenWhileDraining;
 
         if (draining) DrainStamina();
+        if (player != null)
+            player.WeakenedSpeed = draining && stamina != null && stamina.CurrentStamina <= 0f ? weakenedSpeed : 1f;
         if (IsSpreading) SpreadInfection();
     }
 
@@ -70,9 +77,6 @@ public class Contagion : MonoBehaviour
         if (stamina == null) return;
 
         stamina.Drain(CountUnmasked() * staminaDrainPerInfiltrator * Time.deltaTime);
-
-        if (killAtZero && stamina.CurrentStamina <= 0f && respawn != null)
-            respawn.Die();
     }
 
     private void SpreadInfection()
@@ -94,6 +98,7 @@ public class Contagion : MonoBehaviour
             {
                 UnmaskAll();
                 OnPenguinInfected?.Invoke(victim);
+                ScientistDialog.ExplainContagion(respawn);
             }
         }
     }

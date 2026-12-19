@@ -53,6 +53,9 @@ public class LevelTransition : MonoBehaviour
     {
         // Copia de los ajustes (la salida desaparece al cambiar de escena)
         string nextScene = exit.nextScene;
+        bool endOfDemo = exit.endOfDemo;
+        string depthTitle = exit.depthTitle;
+        float depthFrom = exit.depthFrom, depthTo = exit.depthTo;
         int side = exit.slideSide == 0 ? 1 : (int)Mathf.Sign(exit.slideSide);
         int nextSide = exit.nextSlideSide == 0 ? 1 : (int)Mathf.Sign(exit.nextSlideSide);
         float slideSpeed = exit.slideSpeed, slideBeforeDrop = exit.slideBeforeDrop;
@@ -84,6 +87,20 @@ public class LevelTransition : MonoBehaviour
         StopCapture();
         if (player != null) Freeze(player, true);
 
+        // ---- Final de la demo: no hay más niveles ----
+        if (endOfDemo)
+        {
+            DemoEndScreen.Show();   // su fondo es negro: esta transición ya se puede quitar
+            if (!DemoEndScreen.Showing && player != null)   // no se pudo enseñar: sigue el juego
+            {
+                player.AutoSlideDirection = 0;
+                Freeze(player, false);
+                if (follow != null) follow.enabled = true;
+            }
+            Destroy(gameObject);
+            yield break;
+        }
+
         // ---- Cambio de escena ----
         AsyncOperation load = SceneManager.LoadSceneAsync(nextScene);
         if (load == null)
@@ -91,6 +108,15 @@ public class LevelTransition : MonoBehaviour
             Debug.LogError($"LevelTransition: no puedo cargar la escena \"{nextScene}\". ¿Está en Build Settings?");
             Destroy(gameObject);
             yield break;
+        }
+        // Mientras carga, la pantalla de profundidad; el nivel nuevo no arranca hasta que termina
+        PauseMenu menu = FindAnyObjectByType<PauseMenu>();
+        if (menu != null && !Mathf.Approximately(depthFrom, depthTo))
+        {
+            load.allowSceneActivation = false;
+            DepthScreen.Play(menu, depthTitle, depthFrom, depthTo, null);
+            while (DepthScreen.Busy) yield return null;
+            load.allowSceneActivation = true;
         }
         while (!load.isDone) yield return null;
         yield return null;

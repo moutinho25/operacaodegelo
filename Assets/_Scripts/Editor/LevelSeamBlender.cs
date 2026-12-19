@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -123,7 +123,7 @@ public static class LevelSeamBlender
     // ---------------- Detección de cortes rectos ----------------
     // side: 0 = fila con transparente en la fila anterior, 1 = en la siguiente,
     //       2 = columna con transparente a la izquierda, 3 = a la derecha
-    private struct Cut { public int side, line, from, to; }
+    internal struct Cut { public int side, line, from, to; }
 
     private static bool Opaque(Color32[] px, int w, int h, int x, int y) =>
         x >= 0 && y >= 0 && x < w && y < h && px[y * w + x].a > 128;
@@ -140,7 +140,7 @@ public static class LevelSeamBlender
         }
     }
 
-    private static List<Cut> DetectCuts(Color32[] px, int w, int h)
+    internal static List<Cut> DetectCuts(Color32[] px, int w, int h, int minLength = MinCutLength)
     {
         var cuts = new List<Cut>();
         for (int side = 0; side < 4; side++)
@@ -156,26 +156,26 @@ public static class LevelSeamBlender
                     if (!edge) continue;
                     if (start < 0 || i - last > MaxGap + 1)
                     {
-                        AddCut(cuts, side, line, start, last);
+                        AddCut(cuts, side, line, start, last, minLength);
                         start = i;
                     }
                     last = i;
                 }
-                AddCut(cuts, side, line, start, last);
+                AddCut(cuts, side, line, start, last, minLength);
             }
         }
         return cuts;
     }
 
-    private static void AddCut(List<Cut> cuts, int side, int line, int start, int last)
+    private static void AddCut(List<Cut> cuts, int side, int line, int start, int last, int minLength)
     {
-        if (start >= 0 && last - start + 1 >= MinCutLength)
+        if (start >= 0 && last - start + 1 >= minLength)
             cuts.Add(new Cut { side = side, line = line, from = start, to = last });
     }
 
     // Difumina hacia dentro: alfa 0 en el corte y normal a FeatherPixels de distancia.
     // En los extremos de cada corte el difuminado se estrecha para no dejar escalones.
-    private static void Feather(Color32[] px, int w, int h, List<Cut> cuts)
+    internal static void Feather(Color32[] px, int w, int h, List<Cut> cuts, int feather = FeatherPixels)
     {
         var factor = new float[w * h];
         for (int i = 0; i < factor.Length; i++) factor[i] = 1f;
@@ -184,13 +184,13 @@ public static class LevelSeamBlender
         {
             bool horizontal = c.side < 2;
             int inward = (c.side == 0 || c.side == 2) ? 1 : -1;
-            int taper = Mathf.Min(FeatherPixels, (c.to - c.from + 1) / 4);
+            int taper = Mathf.Min(feather, (c.to - c.from + 1) / 4);
             for (int i = c.from; i <= c.to; i++)
             {
                 int toEnd = Mathf.Min(i - c.from, c.to - i);
                 int radius = taper > 0 && toEnd < taper
-                    ? Mathf.Max(1, FeatherPixels * (toEnd + 1) / (taper + 1))
-                    : FeatherPixels;
+                    ? Mathf.Max(1, feather * (toEnd + 1) / (taper + 1))
+                    : feather;
                 for (int k = 0; k < radius; k++)
                 {
                     int x = horizontal ? i : c.line + inward * k;

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using TMPro;
@@ -12,7 +12,7 @@ using UnityEngine.UI;
 // el mismo pingüino que se rescató. Las especies sin huecos salen en la rejilla como un cuadrado de su color.
 // Al pulsar un pingüino se selecciona y se avisa a la ventana de inspección (PenguinInspectionUI).
 // Detrás se ve el juego desenfocado (captura de pantalla al abrir).
-public class BackpackUI : MonoBehaviour
+public partial class BackpackUI : MonoBehaviour   // sigue en BackpackNavigation.cs
 {
     [Serializable]
     public class SpeciesVisual
@@ -149,12 +149,14 @@ public class BackpackUI : MonoBehaviour
         {
             if (IsOpen) Close();
             else Open();
+            return;
         }
+        UpdateNavigation();
     }
 
     public void Open()
     {
-        if (IsOpen || panel == null || backpack == null) return;
+        if (IsOpen || panel == null || backpack == null || PauseMenu.AnyOpen || ScientistDialog.Busy) return;
 
         IsOpen = true;
         timeScaleBeforeOpen = Time.timeScale;
@@ -169,6 +171,7 @@ public class BackpackUI : MonoBehaviour
     {
         panel.SetActive(true);
         Rebuild();
+        StartNavigation();
         OnPenguinSelected?.Invoke(null);
     }
 
@@ -251,6 +254,7 @@ public class BackpackUI : MonoBehaviour
         if (!IsOpen) return;
 
         IsOpen = false;
+        ClosedFrame = Time.frameCount;
         if (openRoutine != null)
         {
             StopCoroutine(openRoutine);
@@ -390,6 +394,13 @@ public class BackpackUI : MonoBehaviour
         RefreshSelection();
         OnPenguinSelected?.Invoke(penguin);
     }
+
+    // Deja de mirar al pingüino elegido (la X de la máquina de purga)
+    public void Deselect() => Select(null);
+
+    // Dibujo con el que sale ese pingüino en la mochila (null si no está a la vista)
+    public Image ImageOf(PenguinData penguin) =>
+        penguin != null && entries.TryGetValue(penguin, out Outline outline) ? outline.GetComponent<Image>() : null;
 
     // Marca con un borde el pingüino seleccionado y escribe sus datos
     private void RefreshSelection()

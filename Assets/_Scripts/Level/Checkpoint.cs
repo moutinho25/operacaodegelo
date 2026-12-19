@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Events;
 
@@ -12,7 +12,7 @@ public class Checkpoint : MonoBehaviour
     public Transform spawnPoint;
     [Tooltip("Restaurar el calor al 100 % al llegar (el helado del Cientista Louco).")]
     public bool restoresHeat = true;
-    [Tooltip("Rasgos que desbloquea el informe del Cientista Louco la primera vez que se llega.")]
+    [Tooltip("Ya no se usa: los rasgos los desbloquean los diálogos (ScientistDialog).")]
     public List<PenguinTrait> traitsToUnlock = new List<PenguinTrait>();
 
     [Header("Colores (greybox)")]
@@ -20,11 +20,12 @@ public class Checkpoint : MonoBehaviour
     public Color activeColor = new Color(0.3f, 0.7f, 1f);
 
     [Header("Eventos")]
-    [Tooltip("Se lanza solo la primera vez que el jugador llega. Ahora muestra el aviso del informe (MessagePopup.Show); en el paso 7, el diálogo.")]
+    [Tooltip("Ya no se usa: los diálogos están en Resources/Dialogos (ScientistDialog).")]
     public UnityEvent onFirstVisit;
 
     private SpriteRenderer spriteRenderer;
     private bool visited;
+    private IceCreamMachine iceCream;
 
     public Vector2 SpawnPosition => spawnPoint != null ? (Vector2)spawnPoint.position : (Vector2)transform.position;
 
@@ -38,6 +39,8 @@ public class Checkpoint : MonoBehaviour
     {
         spriteRenderer = GetComponent<SpriteRenderer>();
         SetActiveVisual(false);
+        iceCream = GetComponent<IceCreamMachine>();
+        if (iceCream == null) iceCream = gameObject.AddComponent<IceCreamMachine>();
 
         if (!GetComponent<Collider2D>().isTrigger)
             Debug.LogWarning("Checkpoint: el Collider2D debe tener 'Is Trigger' marcado.", this);
@@ -49,6 +52,7 @@ public class Checkpoint : MonoBehaviour
         if (player == null || player.IsDead) return;
 
         player.SetCheckpoint(this);
+        iceCream.Play();   // sale el helado de la máquina
 
         if (restoresHeat)
         {
@@ -64,15 +68,19 @@ public class Checkpoint : MonoBehaviour
         {
             visited = true;
 
-            // El informe desbloquea los rasgos antes de avisar (así el mensaje ya los puede usar)
-            TraitUnlocks traits = player.GetComponent<TraitUnlocks>();
-            if (traits != null)
-                foreach (PenguinTrait trait in traitsToUnlock)
-                    traits.Unlock(trait);
-
-            onFirstVisit.Invoke();
+            // El diálogo que toca (por orden de llegada) desbloquea sus rasgos. Si ya se han dado todos, no dice nada.
+            ScientistDialog.TryStart(player);
         }
+
+        // Guarda la partida (sitio, mochila, rasgos...): el juego se abrirá aquí la próxima vez
+        SaveGame.Save(player, this);
     }
+
+    public bool Visited => visited;
+    // Al cargar partida: ya visitado (no repite el informe)
+    public void MarkVisited() => visited = true;
+    // Identificador para el guardado: escena + posición redondeada
+    public string SaveKey => SaveGame.KeyFor(gameObject.scene.name, transform.position);
 
     // Al salir del checkpoint, los infiltrados de la mochila empiezan a contagiar.
     // Si el jugador ha muerto dentro, no cuenta como salida (reaparece en el checkpoint).

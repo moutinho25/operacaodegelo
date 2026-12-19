@@ -462,21 +462,25 @@ public static class PlayerSpriteSetup
 
     // Importa MuertePinchos_1..N (null si no están)
     private static Sprite[] ImportSpikeDeath(float walkArea, float walkPivotToFeet)
+        => ImportDeath("MuertePinchos", SpikeDeathMaxFrames, walkArea, walkPivotToFeet);
+
+    // Importa {prefijo}_1..N midiendo el primer fotograma (el pingüino entero) para igualar su tamaño al de andar
+    private static Sprite[] ImportDeath(string prefix, int maxFrames, float walkArea, float walkPivotToFeet)
     {
-        string first = $"{Folder}/MuertePinchos_1.png";
+        string first = $"{Folder}/{prefix}_1.png";
         if (!File.Exists(first)) return null;
         float area = AverageVisibleArea(new[] { first });
         if (area <= 0f) return null;
         float ppu = WalkPixelsPerUnit * Mathf.Sqrt(area / walkArea);
-        Debug.Log($"Sprites del pingüino — píxeles por unidad de la muerte por pinchos: {ppu:0}");
+        Debug.Log($"Sprites del pingüino — píxeles por unidad de {prefix}: {ppu:0}");
         float feetY = FindFeetY(first);
         if (feetY < 0f) return null;
         float pivotX = FindFeetCenterX(first) + walkPivotToFeet * ppu / WalkPixelsPerUnit;
 
         var list = new System.Collections.Generic.List<Sprite>();
-        for (int i = 1; i <= SpikeDeathMaxFrames; i++)
+        for (int i = 1; i <= maxFrames; i++)
         {
-            string path = $"{Folder}/MuertePinchos_{i}.png";
+            string path = $"{Folder}/{prefix}_{i}.png";
             if (!File.Exists(path)) break;
             Sprite s = ImportSprite(path, ppu, pivotX, feetY);
             if (s == null) return null;
@@ -513,6 +517,40 @@ public static class PlayerSpriteSetup
         EditorSceneManager.MarkSceneDirty(animator.gameObject.scene);
         EditorUtility.DisplayDialog("Muerte por pinchos",
             $"Puestos {frames.Length} fotogramas de muerte por pinchos en el Jugador.\n\nGuarda la escena con Ctrl+S.", "OK");
+    }
+
+    // Muerte por calor: MuerteCalor_1..N (el 1 es el pingüino entero, sirve para medir el tamaño)
+    [MenuItem("Degelo/Montar muerte por calor y guardar pingüino")]
+    private static void SetupHeatDeathOnly()
+    {
+        string[] walkPaths = new string[FrameCount];
+        for (int i = 0; i < FrameCount; i++) walkPaths[i] = $"{Folder}/Andar_{i + 1}.png";
+        float walkArea = AverageVisibleArea(walkPaths);
+        if (walkArea <= 0f) return;
+        float walkPivotToFeet = WalkPivotXPixels - FindFeetCenterX(walkPaths[0]);
+
+        PlayerAnimator animator = Object.FindAnyObjectByType<PlayerAnimator>(FindObjectsInactive.Include);
+        if (animator == null)
+        {
+            EditorUtility.DisplayDialog("Muerte por calor", "No hay ningún PlayerAnimator en la escena abierta.", "OK");
+            return;
+        }
+        Sprite[] frames = ImportDeath("MuerteCalor", 60, walkArea, walkPivotToFeet);
+        if (frames == null || frames.Length == 0)
+        {
+            EditorUtility.DisplayDialog("Muerte por calor", $"No encuentro {Folder}/MuerteCalor_1.png.", "OK");
+            return;
+        }
+        // Guardar pingüino en el saco: GuardarPinguino_1..N (el 1 es el pingüino sin saco)
+        Sprite[] rescue = ImportDeath("GuardarPinguino", 60, walkArea, walkPivotToFeet);
+
+        Undo.RecordObject(animator, "Muerte por calor y guardar pingüino");
+        animator.heatDeathFrames = frames;
+        if (rescue != null && rescue.Length > 0) animator.rescueFrames = rescue;
+        EditorUtility.SetDirty(animator);
+        EditorSceneManager.MarkSceneDirty(animator.gameObject.scene);
+        EditorUtility.DisplayDialog("Muerte por calor y guardar pingüino",
+            $"Puestos {frames.Length} fotogramas de muerte por calor y {(rescue != null ? rescue.Length : 0)} de guardar pingüino en el Jugador.\n\nGuarda la escena con Ctrl+S.", "OK");
     }
 
     // Configura una imagen como sprite con el pivote en (pivotX, feetY), en píxeles desde arriba a la izquierda

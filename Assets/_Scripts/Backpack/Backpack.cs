@@ -90,8 +90,12 @@ public class Backpack : MonoBehaviour
     }
 
     // Al empezar un nivel nuevo (LevelTransition): mete los pingüinos que traía del nivel anterior
+    // Mientras dura, Restoring = true: no son rescates nuevos (la barra de resistencia no hace su animación)
+    public bool Restoring { get; private set; }
+
     public void RestoreFrom(List<PenguinData> carried, int carriedNextId)
     {
+        Restoring = true;
         foreach (PenguinData penguin in carried)
         {
             if (penguins.Contains(penguin)) continue;
@@ -100,6 +104,7 @@ public class Backpack : MonoBehaviour
         }
         nextId = Mathf.Max(nextId, carriedNextId);
         OnChanged?.Invoke();
+        Restoring = false;
     }
 
     // Purgar com picador de gelo (sección 8). Devuelve si era infiltrado.

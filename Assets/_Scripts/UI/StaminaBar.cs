@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -6,8 +6,8 @@ using UnityEngine.UI;
 // Barra de estamina física ("Resistência"). Solo lee los datos de PhysicalStamina; no cambia nada del juego.
 // Se mide contra la estamina con TODOS los pingüinos (AllyProgression.MaxPossibleStamina): sin pingüinos se ve
 // a un cuarto (fillWithoutAllies), cada pingüino rescatado la sube un poco y con los 14 está llena del todo.
-// La primera vez que se rescata un pingüino, el HUD hace zoom sobre el anillo y enseña despacio cómo sube;
-// en los demás rescates solo crece un poco en su sitio.
+// Con el primer pingüino del primer nivel, la parte verde del anillo sale grande en el centro, con la pantalla
+// desenfocada detrás, y sube despacio (una sola vez por partida). En los demás rescates el HUD crece un poco en su sitio.
 // Aviso de contagio (sección 6): morado y parpadeando mientras Contagion.ShowWarning.
 // Dos formas de uso:
 //  - Greybox: relleno rectangular cuyo ancho se ajusta.
@@ -36,14 +36,18 @@ public class StaminaBar : MonoBehaviour
              "Solo es visual: cada pingüino suma lo mismo al anillo. 0 = proporción real.")]
     [Range(0f, 1f)] public float fillWithoutAllies = 0.25f;
 
-    [Header("Zoom al rescatar el primer pingüino")]
+    [Header("Primer pingüino: anillo verde en el centro")]
     public bool zoomOnFirstRescue = true;
-    [Tooltip("Lo que se agranda. Vacío = el HUD entero (el padre de esta barra).")]
-    public RectTransform zoomRoot;
-    [Tooltip("Cuánto se agranda.")]
-    [Min(1f)] public float zoomScale = 2.5f;
-    [Tooltip("Dónde queda el anillo durante el zoom, en fracción de la pantalla (0,5 / 0,5 = el centro).")]
-    public Vector2 zoomScreenPoint = new Vector2(0.5f, 0.55f);
+    [Tooltip("Escena del primer nivel: solo se enseña ahí.")]
+    public string firstLevelScene = "Nivel1";
+    [Tooltip("Tamaño del anillo verde, en fracción del alto de la pantalla.")]
+    [Range(0.1f, 1f)] public float centerRingSize = 0.5f;
+    [Tooltip("Dónde queda, en fracción de la pantalla (0,5 / 0,5 = el centro).")]
+    public Vector2 centerRingPoint = new Vector2(0.5f, 0.5f);
+    [Tooltip("Lo borrosa que se ve la pantalla de detrás.")]
+    [Range(1, 6)] public int centerBlur = 4;
+    [Tooltip("Cuánto se oscurece la pantalla de detrás (0 = nada).")]
+    [Range(0f, 1f)] public float centerDarken = 0.3f;
     [Tooltip("Segundos que tarda en acercarse.")]
     [Min(0.01f)] public float zoomInTime = 0.4f;
     [Tooltip("Segundos que tarda el relleno en subir mientras se ve de cerca.")]
@@ -52,12 +56,14 @@ public class StaminaBar : MonoBehaviour
     [Min(0f)] public float holdTime = 0.5f;
     [Tooltip("Segundos que tarda en volver a su sitio.")]
     [Min(0.01f)] public float zoomOutTime = 0.4f;
-    [Tooltip("El jugador no se puede mover mientras dura el zoom.")]
+    [Tooltip("El jugador no se puede mover mientras dura.")]
     public bool lockPlayerDuringZoom = true;
 
     [Header("Zoom pequeño en los demás rescates")]
     [Tooltip("Del segundo pingüino en adelante, el HUD crece un poco en su sitio mientras sube el anillo (sin parar al jugador).")]
     public bool smallZoomOnRescue = true;
+    [Tooltip("Lo que crece. Vacío = el HUD entero (el padre de esta barra).")]
+    public RectTransform zoomRoot;
     [Tooltip("Cuánto crece (1,25 = un 25 % más grande).")]
     [Min(1f)] public float smallZoomScale = 1.25f;
     [Min(0.01f)] public float smallZoomInTime = 0.2f;
@@ -92,7 +98,11 @@ public class StaminaBar : MonoBehaviour
     private bool filledMode;
 
     private Backpack backpack;
-    private bool zoomDone;                // el zoom solo se hace la primera vez
+    private bool centerRingShown;         // ya se enseñó en esta partida (al perderlo y rescatarlo otra vez no se repite)
+    private static readonly Color TrackColor = new Color(0.1f, 0.14f, 0.2f, 0.75f);   // parte vacía del anillo grande
+    private bool snapFill;                // pingüinos recuperados del guardado: el anillo se pone en su sitio sin animación
+    private GameObject centerOverlay;     // pantalla desenfocada + anillo verde grande
+    private RenderTexture centerTexture;
     private Coroutine zoomRoutine;
     private RectTransform zoomingRoot;    // lo que se está agrandando (para dejarlo en su sitio si se corta)
     private Vector3 zoomBasePosition, zoomBaseScale;
@@ -130,6 +140,11 @@ public class StaminaBar : MonoBehaviour
         if (stamina == null || fillImage == null) return;
 
         float t = Fraction();
+        if (snapFill)
+        {
+            snapFill = false;
+            fillAnimation.Snap(t);
+        }
         Color color = GetFillColor();
         if (filledMode)
         {
@@ -183,74 +198,165 @@ public class StaminaBar : MonoBehaviour
         label.text = showNumbers ? $"{labelText} {current}/{max}" : labelText;
     }
 
-    // ---------- Zoom al rescatar el primer pingüino ----------
+    // ---------- Al rescatar un pingüino ----------
+
+    // El anillo verde empieza a crecer tras un rescate (lo escucha el sonido)
+    public static event System.Action OnRingGrow;
 
     private void HandlePenguinAdded(PenguinData penguin)
     {
+        // Al continuar la partida o cambiar de nivel la mochila se rellena sola: no es un rescate
+        if (backpack.Restoring)
+        {
+            snapFill = true;
+            return;
+        }
         if (!filledMode || !isActiveAndEnabled || zoomRoutine != null) return;
 
-        if (!zoomDone)
+        // El primer pingüino de la partida siempre tiene el número 1. Al continuar una partida guardada llega por
+        // Restoring (arriba), así que no se repite; si se empieza de cero, vuelve a salir.
+        bool first = penguin.Id == 1 && gameObject.scene.name == firstLevelScene && !centerRingShown;
+        if (first && zoomOnFirstRescue)
         {
-            if (!zoomOnFirstRescue) return;
-            zoomDone = true;
-            zoomRoutine = StartCoroutine(RescueZoom(zoomScale, true, zoomInTime, slowFillTime, holdTime, zoomOutTime, lockPlayerDuringZoom));
+            centerRingShown = true;
+            zoomRoutine = StartCoroutine(CenterRing());
         }
         else if (smallZoomOnRescue)
         {
-            zoomRoutine = StartCoroutine(RescueZoom(smallZoomScale, false, smallZoomInTime, smallFillTime, smallHoldTime, smallZoomOutTime, false));
+            zoomRoutine = StartCoroutine(SmallZoom());
         }
     }
 
-    // toCenter: el anillo se lleva a zoomScreenPoint (primer rescate); si no, el HUD crece desde su esquina
-    private IEnumerator RescueZoom(float scale, bool toCenter, float inTime, float fillTime, float hold, float outTime, bool lockPlayer)
+    // Primer pingüino: solo la parte verde, grande en el centro, con la pantalla desenfocada detrás
+    private IEnumerator CenterRing()
+    {
+        fillAnimation.speedOverride = 0f;   // el relleno se queda quieto: aún enseña lo que había antes del rescate
+        if (lockPlayerDuringZoom)
+        {
+            PlayerController player = stamina.GetComponent<PlayerController>();
+            if (player != null) player.LockMovement(zoomInTime + slowFillTime + holdTime + zoomOutTime);
+        }
+
+        // Foto de la pantalla (con el frame ya dibujado) y copia borrosa
+        yield return new WaitForEndOfFrame();
+        Texture2D shot = ScreenCapture.CaptureScreenshotAsTexture();
+        centerTexture = ScreenBlur.Make(shot, centerBlur);
+        Destroy(shot);
+
+        // Canvas propio por encima del HUD, en píxeles de pantalla
+        centerOverlay = new GameObject("Anillo primer pinguino (auto)");
+        Canvas overlay = centerOverlay.AddComponent<Canvas>();
+        overlay.renderMode = RenderMode.ScreenSpaceOverlay;
+        overlay.sortingOrder = 20;
+
+        RawImage back = new GameObject("Borroso", typeof(RectTransform)).AddComponent<RawImage>();
+        back.transform.SetParent(centerOverlay.transform, false);
+        back.rectTransform.anchorMin = Vector2.zero;
+        back.rectTransform.anchorMax = Vector2.one;
+        back.rectTransform.offsetMin = back.rectTransform.offsetMax = Vector2.zero;
+        back.texture = centerTexture;
+        back.raycastTarget = false;
+
+        // Anillo entero oscuro detrás: se ve cuánto falta por llenar
+        Image track = new GameObject("Vacio", typeof(RectTransform)).AddComponent<Image>();
+        track.transform.SetParent(centerOverlay.transform, false);
+        track.sprite = fillImage.sprite;
+        track.raycastTarget = false;
+
+        Image ring = new GameObject("Verde", typeof(RectTransform)).AddComponent<Image>();
+        ring.transform.SetParent(centerOverlay.transform, false);
+        ring.sprite = fillImage.sprite;
+        ring.type = Image.Type.Filled;
+        ring.fillMethod = fillImage.fillMethod;
+        ring.fillOrigin = fillImage.fillOrigin;
+        ring.fillClockwise = fillImage.fillClockwise;
+        ring.raycastTarget = false;
+
+        // Sale del anillo del HUD: su posición y su tamaño en píxeles
+        Canvas hud = fillImage.canvas.rootCanvas;
+        Camera hudCamera = hud.renderMode == RenderMode.ScreenSpaceOverlay ? null : hud.worldCamera;
+        Vector3[] corners = new Vector3[4];
+        fillImage.rectTransform.GetWorldCorners(corners);
+        Vector2 min = RectTransformUtility.WorldToScreenPoint(hudCamera, corners[0]);
+        Vector2 max = RectTransformUtility.WorldToScreenPoint(hudCamera, corners[2]);
+        Vector2 fromPos = (min + max) * 0.5f, fromSize = max - min;
+        Vector2 toPos = new Vector2(Screen.width * centerRingPoint.x, Screen.height * centerRingPoint.y);
+        Vector2 toSize = fromSize * (Screen.height * centerRingSize / Mathf.Max(1f, fromSize.y));
+
+        float fillStart = zoomInTime, outStart = zoomInTime + slowFillTime + holdTime, end = outStart + zoomOutTime;
+        bool filling = false;
+        for (float t = 0f; t < end; t += Time.unscaledDeltaTime)
+        {
+            // Si se abre la pausa o la mochila, se quita enseguida
+            if (Time.timeScale == 0f) break;
+
+            if (!filling && t >= fillStart)
+            {
+                // El relleno sube despacio hasta su valor nuevo
+                filling = true;
+                OnRingGrow?.Invoke();
+                fillAnimation.speedOverride = Mathf.Max(0.0001f, Mathf.Abs(Fraction() - fillAnimation.Shown) / slowFillTime);
+            }
+
+            float k = t < outStart ? Mathf.Clamp01(t / zoomInTime) : 1f - Mathf.Clamp01((t - outStart) / zoomOutTime);
+            k = Mathf.SmoothStep(0f, 1f, k);
+            ring.rectTransform.position = Vector2.Lerp(fromPos, toPos, k);
+            // Al terminar de llenarse, un latido
+            float beat = Mathf.Clamp01((t - fillStart - slowFillTime) / 0.35f);
+            ring.rectTransform.sizeDelta = Vector2.Lerp(fromSize, toSize, k) * (1f + 0.08f * Mathf.Sin(beat * Mathf.PI));
+            track.rectTransform.position = ring.rectTransform.position;
+            track.rectTransform.sizeDelta = ring.rectTransform.sizeDelta;
+            track.color = new Color(TrackColor.r, TrackColor.g, TrackColor.b, TrackColor.a * k);
+            ring.fillAmount = fillImage.fillAmount;
+            ring.color = fillImage.color;
+            float light = 1f - centerDarken * k;
+            back.color = new Color(light, light, light, k);
+            yield return null;
+        }
+
+        RemoveCenterRing();
+        fillAnimation.speedOverride = -1f;
+        zoomRoutine = null;
+    }
+
+    private void RemoveCenterRing()
+    {
+        if (centerOverlay != null) Destroy(centerOverlay);
+        centerOverlay = null;
+        if (centerTexture != null)
+        {
+            centerTexture.Release();
+            Destroy(centerTexture);
+            centerTexture = null;
+        }
+    }
+
+    // Demás rescates: el HUD crece un poco desde su esquina mientras sube el anillo
+    private IEnumerator SmallZoom()
     {
         RectTransform root = zoomRoot != null ? zoomRoot : transform.parent as RectTransform;
-        Canvas canvas = root != null ? root.GetComponentInParent<Canvas>() : null;
-        if (canvas == null) { zoomRoutine = null; yield break; }
+        if (root == null) { zoomRoutine = null; yield break; }
 
         zoomingRoot = root;
         zoomBasePosition = root.position;
         zoomBaseScale = root.localScale;
 
-        // Al agrandar el HUD desde su pivote, el centro del anillo (c) va a parar a base + (c − base) × zoom.
-        // Se mueve el HUD para que ese punto caiga donde toca (el centro de la pantalla, o donde ya estaba).
-        RectTransform ring = (RectTransform)transform;
-        Vector3 ringCenter = ring.TransformPoint(ring.rect.center);
-        Vector3 target = ringCenter;
-        if (toCenter)
-        {
-            RectTransform canvasRect = (RectTransform)canvas.rootCanvas.transform;
-            Rect cr = canvasRect.rect;
-            target = canvasRect.TransformPoint(new Vector2(cr.xMin + cr.width * zoomScreenPoint.x, cr.yMin + cr.height * zoomScreenPoint.y));
-        }
-        // Zoom pequeño: crece desde su pivote (la esquina de arriba a la izquierda del HUD), así no se sale de la pantalla
-        Vector3 zoomPosition = toCenter ? target - (ringCenter - zoomBasePosition) * scale : zoomBasePosition;
-
-        if (lockPlayer)
-        {
-            PlayerController player = stamina.GetComponent<PlayerController>();
-            if (player != null) player.LockMovement(inTime + fillTime + hold + outTime);
-        }
-
-        // 1. Se acerca con el relleno quieto (aún enseña lo que había antes del rescate)
+        // 1. Crece con el relleno quieto (aún enseña lo que había antes del rescate)
         fillAnimation.speedOverride = 0f;
-        yield return MoveRoot(root, zoomBasePosition, zoomPosition, 1f, scale, inTime);
+        yield return MoveRoot(root, zoomBasePosition, zoomBasePosition, 1f, smallZoomScale, smallZoomInTime);
 
-        // 2. El relleno sube despacio hasta su valor nuevo
-        float delta = Mathf.Abs(Fraction() - fillAnimation.Shown);
-        fillAnimation.speedOverride = Mathf.Max(0.0001f, delta / fillTime);
-        yield return new WaitForSecondsRealtime(fillTime + hold);
+        // 2. El relleno sube hasta su valor nuevo
+        OnRingGrow?.Invoke();
+        fillAnimation.speedOverride = Mathf.Max(0.0001f, Mathf.Abs(Fraction() - fillAnimation.Shown) / smallFillTime);
+        yield return new WaitForSecondsRealtime(smallFillTime + smallHoldTime);
         fillAnimation.speedOverride = -1f;
 
-        // 3. Vuelve a su sitio
-        yield return MoveRoot(root, zoomPosition, zoomBasePosition, scale, 1f, outTime);
+        // 3. Vuelve a su tamaño
+        yield return MoveRoot(root, zoomBasePosition, zoomBasePosition, smallZoomScale, 1f, smallZoomOutTime);
 
-        root.position = zoomBasePosition;
-        root.localScale = zoomBaseScale;
         zoomingRoot = null;
         zoomRoutine = null;
     }
-
     // Mueve y escala con suavidad (tiempo real: también con la mochila abierta)
     private IEnumerator MoveRoot(RectTransform root, Vector3 from, Vector3 to, float scaleFrom, float scaleTo, float duration)
     {
@@ -270,6 +376,7 @@ public class StaminaBar : MonoBehaviour
     {
         if (zoomRoutine != null) StopCoroutine(zoomRoutine);
         zoomRoutine = null;
+        RemoveCenterRing();
         fillAnimation.speedOverride = -1f;
         if (zoomingRoot != null)
         {

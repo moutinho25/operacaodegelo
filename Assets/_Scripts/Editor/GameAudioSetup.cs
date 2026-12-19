@@ -1,4 +1,4 @@
-using UnityEditor;
+﻿using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -7,7 +7,7 @@ using UnityEngine.SceneManagement;
 // Sonidos en Assets/_Audio (Musica y Efectos; entrega original: Descargas\Soundtrack-20261213T232831Z-1-001.zip).
 // 1) Ajusta la importación: músicas en Streaming (no cargan entera la memoria), efectos Decompress On Load.
 // 2) En Nivel1 y Nivel2 crea (o actualiza) el objeto "Sonido" con GameAudio y le pone los clips.
-//    Nivel1 = "inicio antes de caer al hueco"; Nivel2 = "nivel 1 soundtrack fondo";
+//    Nivel1 y Nivel2 = "nivel 1 soundtrack fondo"; vídeo de introducción = "inicio antes de caer al hueco";
 //    en checkpoints (Cientista Louco) = "Dialogos con el cientifico". Se cambian en el Inspector de "Sonido".
 // Grupos (14/12): cada subcarpeta de Efectos (Agarre de esquina, Salto de pared, Mitad salto y mitad caida,
 // Muerte caida, Muerte globo) suena entera a la vez en su momento. Entrega: C:\Users\rictu\Proyectos\SONIDOS.
@@ -17,7 +17,8 @@ public static class GameAudioSetup
     const string MusicDir = "Assets/_Audio/Musica/";
     const string SfxDir = "Assets/_Audio/Efectos/";
     static readonly string[] ScenePaths = { "Assets/_Scenes/Nivel1.unity", "Assets/_Scenes/Nivel2.unity" };
-    static readonly string[] SceneMusic = { "inicio antes de caer al hueco.mp3", "nivel 1 soundtrack fondo.mp3" };
+    static readonly string[] SceneMusic = { "nivel 1 soundtrack fondo.mp3", "nivel 1 soundtrack fondo.mp3" };
+    const string IntroMusic = "inicio antes de caer al hueco.mp3";   // vídeo de introducción
 
     [MenuItem("Degelo/Montar sonido del juego")]
     private static void Run()
@@ -64,6 +65,7 @@ public static class GameAudioSetup
                 if (a == null) a = go.AddComponent<GameAudio>();
 
                 a.levelMusic = Clip(MusicDir + musicName);
+                a.introMusic = Clip(MusicDir + IntroMusic);
                 a.checkpointMusic = Clip(MusicDir + "Dialogos con el cientifico.mp3");
                 a.walkLoop = Clip(SfxDir + "Andar.mp3");
                 a.slideLoop = Clip(SfxDir + "Deslizar.mp3");

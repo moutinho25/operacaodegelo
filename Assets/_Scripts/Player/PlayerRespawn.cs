@@ -3,7 +3,7 @@ using System.Collections;
 using UnityEngine;
 
 // Causa de la muerte (para que la animación sepa qué enseñar)
-public enum DeathCause { Other, Fall, Spikes }
+public enum DeathCause { Other, Fall, Spikes, Heat }
 
 // Muerte y reaparición del jugador (sección 10 del documento de diseño).
 // Muere si el calor llega a 0 o si cae desde demasiada altura sin frenar.
@@ -78,13 +78,13 @@ public class PlayerRespawn : MonoBehaviour
     private void OnEnable()
     {
         player.OnStateChanged += HandleStateChanged;
-        if (heat != null) heat.OnHeatDepleted += Die;
+        if (heat != null) heat.OnHeatDepleted += DieOfHeat;
     }
 
     private void OnDisable()
     {
         player.OnStateChanged -= HandleStateChanged;
-        if (heat != null) heat.OnHeatDepleted -= Die;
+        if (heat != null) heat.OnHeatDepleted -= DieOfHeat;
     }
 
     // Guarda desde qué altura empezó la caída actual
@@ -110,6 +110,7 @@ public class PlayerRespawn : MonoBehaviour
         if (!landed) return;
 
         float fallen = fallStartY - transform.position.y;
+        if (OnSafeLanding()) fallen = 0f;   // cubo de aterrizaje seguro: ni muerte ni temblor
         OnLanded?.Invoke(fallen);
 
         if (fatalFallHeight > 0f && fallen > fatalFallHeight)
@@ -117,6 +118,18 @@ public class PlayerRespawn : MonoBehaviour
             Debug.Log($"Muerte por caída: {fallen:0.0} unidades (máximo {fatalFallHeight:0.0}).", this);
             Die(DeathCause.Fall);
         }
+    }
+
+    // ¿Hay un SafeLanding justo debajo de los pies?
+    private bool OnSafeLanding()
+    {
+        Collider2D body = GetComponent<Collider2D>();
+        if (body == null) return false;
+        Bounds b = body.bounds;
+        Vector2 center = new Vector2(b.center.x, b.min.y - 0.05f);
+        foreach (Collider2D c in Physics2D.OverlapBoxAll(center, new Vector2(b.size.x * 0.9f, 0.1f), 0f))
+            if (c.GetComponentInParent<SafeLanding>() != null) return true;
+        return false;
     }
 
     // Empieza a contar la caída desde aquí (lo usan los pinchos: frenan la caída y quitan estamina, pero no matan)
@@ -136,7 +149,24 @@ public class PlayerRespawn : MonoBehaviour
         currentCheckpoint.SetActiveVisual(true);
     }
 
+    // Para cargar partida: el jugador aparece en ese checkpoint (sin morir) y la cámara salta allí
+    public void PlaceAtCheckpoint(Checkpoint checkpoint)
+    {
+        SetCheckpoint(checkpoint);
+        Vector2 spawn = checkpoint.SpawnPosition;
+        transform.position = spawn;
+        fallStartY = spawn.y;
+        if (rb != null)
+        {
+            rb.position = spawn;
+            rb.linearVelocity = Vector2.zero;
+        }
+        if (cameraFollow == null) cameraFollow = FindAnyObjectByType<CameraFollow>();
+        if (cameraFollow != null) cameraFollow.SnapToTarget();
+    }
+
     public void Die() => Die(DeathCause.Other);
+    private void DieOfHeat() => Die(DeathCause.Heat);
 
     public void Die(DeathCause cause)
     {

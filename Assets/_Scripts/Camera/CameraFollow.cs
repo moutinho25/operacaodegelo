@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Serialization;
 
@@ -17,8 +17,8 @@ public class CameraFollow : MonoBehaviour
              "Sustituye al Size del componente Camera, que se sobrescribe con este valor.")]
     [Min(1f)] public float cameraSize = 3f;
 
-    [Tooltip("Parte de la pantalla que queda por debajo del jugador (0.7 = 70 % abajo, 30 % arriba).")]
-    [Range(0.5f, 0.95f)] public float viewBelowFraction = 0.7f;
+    [Tooltip("Parte de la pantalla que queda por debajo del jugador (0.7 = 70 % abajo, 30 % arriba). 0.5 = en el centro; menos de 0.5 = se ve más por arriba.")]
+    [Range(0.1f, 0.95f)] public float viewBelowFraction = 0.7f;
 
     [Tooltip("Seguir también al jugador en horizontal.")]
     public bool followX = true;
@@ -168,7 +168,8 @@ public class CameraFollow : MonoBehaviour
             }
         }
 
-        if (limitX && autoLimitsFromLevel) FindLevelLimits();
+        zones = FindObjectsByType<CameraLimits>(FindObjectsInactive.Exclude);
+        if (zones.Length == 0 && limitX && autoLimitsFromLevel) FindLevelLimits();
 
         // Empezar ya colocada sobre el jugador, sin deslizarse al principio
         SnapToTarget();
@@ -196,6 +197,31 @@ public class CameraFollow : MonoBehaviour
             else { min = Mathf.Min(min, b.min.x); max = Mathf.Max(max, b.max.x); }
         }
         if (any) { minX = min; maxX = max; }
+    }
+
+    // Rectángulos CameraLimits de la escena. Manda el que contiene al jugador (el más pequeño si hay varios);
+    // si no está en ninguno, sigue el último.
+    private CameraLimits[] zones = new CameraLimits[0];
+    private CameraLimits zone;
+
+    private void UpdateZone()
+    {
+        Vector2 p = target.position;
+        if (zone != null && zone.isActiveAndEnabled && zone.Area.Contains(p)) return;
+        CameraLimits best = null;
+        foreach (CameraLimits z in zones)
+            if (z != null && z.isActiveAndEnabled && z.Area.Contains(p)
+                && (best == null || z.size.x * z.size.y < best.size.x * best.size.y)) best = z;
+        if (best != null) zone = best;
+        else if (zone == null && zones.Length > 0) zone = zones[0];
+    }
+
+    // Centro de la cámara dentro de los límites de la escena (o de los laterales de siempre si no hay CameraLimits)
+    private Vector2 ClampToLimits(Vector2 center)
+    {
+        if (zone == null) return new Vector2(ClampX(center.x), center.y);
+        float half = cam.orthographicSize;
+        return zone.Clamp(center, new Vector2(half * cam.aspect, half));
     }
 
     // X de la cámara dentro de los límites, según lo que se ve a cada lado (depende del zoom y de la pantalla)
@@ -306,7 +332,8 @@ public class CameraFollow : MonoBehaviour
         if (deathZoomAmount > 0f)
         {
             cam.orthographicSize = Mathf.Lerp(cam.orthographicSize, deathZoomSize, deathZoomAmount);
-            Vector3 focus = new Vector3(ClampX(deathFocus.x), deathFocus.y, transform.position.z);
+            Vector2 limited = ClampToLimits(deathFocus);
+            Vector3 focus = new Vector3(limited.x, limited.y, transform.position.z);
             transform.position = Vector3.Lerp(transform.position, focus, deathZoomAmount);
         }
     }
@@ -410,7 +437,8 @@ public class CameraFollow : MonoBehaviour
         float lookOffset = Mathf.Min(lookDownDistance, Mathf.Max(0f, spaceAbove)) * lookProgress;
 
         float baseX = followX ? target.position.x : basePosition.x;
-        float x = ClampX(baseX + ledgeLookDistance * sideProgress);
-        return new Vector3(x, target.position.y + offsetY - lookOffset, basePosition.z);
+        UpdateZone();
+        Vector2 center = ClampToLimits(new Vector2(baseX + ledgeLookDistance * sideProgress, target.position.y + offsetY - lookOffset));
+        return new Vector3(center.x, center.y, basePosition.z);
     }
 }

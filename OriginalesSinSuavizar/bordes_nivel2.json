@@ -1,0 +1,130 @@
+{
+    "pieces":  [
+                   {
+                       "name":  "N2_2",
+                       "width":  48,
+                       "top":  true,
+                       "bottom":  true,
+                       "left":  true,
+                       "right":  true,
+                       "hash":  "14806D4F6069CE04AE1035FE04C0E24C"
+                   },
+                   {
+                       "name":  "N2_3",
+                       "width":  48,
+                       "top":  true,
+                       "bottom":  true,
+                       "left":  true,
+                       "right":  true,
+                       "hash":  "A50EDDFFB4CF090CE146C5F4FF6C6E58"
+                   },
+                   {
+                       "name":  "N2_4",
+                       "width":  48,
+                       "top":  true,
+                       "bottom":  true,
+                       "left":  true,
+                       "right":  true,
+                       "hash":  "021F656E4EE1E57C463C734F0661DD73"
+                   },
+                   {
+                       "name":  "N2_5",
+                       "width":  48,
+                       "top":  true,
+                       "bottom":  true,
+                       "left":  true,
+                       "right":  true,
+                       "hash":  "DF801FBC82F6DC7848876CEE51A3AD7A"
+                   },
+                   {
+                       "name":  "N2_6",
+                       "width":  48,
+                       "top":  true,
+                       "bottom":  true,
+                       "left":  true,
+                       "right":  true,
+                       "hash":  "66ED048932CA55F770EBB204FBFB419F"
+                   },
+                   {
+                       "name":  "N2_7",
+                       "width":  48,
+                       "top":  true,
+                       "bottom":  true,
+                       "left":  true,
+                       "right":  true,
+                       "hash":  "C151191861729139A096DD9B4AE90355"
+                   },
+                   {
+                       "name":  "N2_8",
+                       "width":  48,
+                       "top":  true,
+                       "bottom":  true,
+                       "left":  true,
+                       "right":  true,
+                       "hash":  "2CA335370955DCE34B8C3EC83AB2F06F"
+                   },
+                   {
+                       "name":  "N2_9",
+                       "width":  48,
+                       "top":  true,
+                       "bottom":  true,
+                       "left":  true,
+                       "right":  true,
+                       "hash":  "AA121FC3609CFD20A796E3187B064B92"
+                   },
+                   {
+                       "name":  "N2_10",
+                       "width":  48,
+                       "top":  true,
+                       "bottom":  true,
+                       "left":  true,
+                       "right":  true,
+                       "hash":  "49D117A1C5542E773A8C3A93ABF7E2D8"
+                   },
+                   {
+                       "name":  "N2_8_izq",
+                       "width":  48,
+                       "top":  true,
+                       "bottom":  true,
+                       "left":  true,
+                       "right":  false,
+                       "hash":  "C43F1F7D44E823E97AD66C78EB614037"
+                   },
+                   {
+                       "name":  "N2_8_der",
+                       "width":  48,
+                       "top":  true,
+                       "bottom":  true,
+                       "left":  false,
+                       "right":  true,
+                       "hash":  "BD88DD450AA5C59B6BDE5B825C4C4D78"
+                   },
+                   {
+                       "name":  "N2_7_izq",
+                       "width":  48,
+                       "top":  true,
+                       "bottom":  true,
+                       "left":  true,
+                       "right":  false,
+                       "hash":  "0A311D802A36F00E89CAB63310558D5E"
+                   },
+                   {
+                       "name":  "N2_7_der",
+                       "width":  48,
+                       "top":  true,
+                       "bottom":  true,
+                       "left":  false,
+                       "right":  true,
+                       "hash":  "DC1DD8826B3E326F0F469FB2FBA29C76"
+                   },
+                   {
+                       "name":  "N2_columna",
+                       "width":  48,
+                       "top":  true,
+                       "bottom":  true,
+                       "left":  true,
+                       "right":  true,
+                       "hash":  "CE89C613D452DA9483427995924F3030"
+                   }
+               ]
+}
