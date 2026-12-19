@@ -9,6 +9,8 @@ using UnityEngine.SceneManagement;
 // 2) En Nivel1 y Nivel2 crea (o actualiza) el objeto "Sonido" con GameAudio y le pone los clips.
 //    Nivel1 = "inicio antes de caer al hueco"; Nivel2 = "nivel 1 soundtrack fondo";
 //    en checkpoints (Cientista Louco) = "Dialogos con el cientifico". Se cambian en el Inspector de "Sonido".
+// Grupos (14/12): cada subcarpeta de Efectos (Agarre de esquina, Salto de pared, Mitad salto y mitad caida,
+// Muerte caida, Muerte globo) suena entera a la vez en su momento. Entrega: C:\Users\rictu\Proyectos\SONIDOS.
 // Guarda las dos escenas. Menú: Degelo → Montar sonido del juego
 public static class GameAudioSetup
 {
@@ -75,12 +77,30 @@ public static class GameAudioSetup
                 {
                     Clip(SfxDir + "Click rato 1.mp3"), Clip(SfxDir + "Click rato 2.mp3"), Clip(SfxDir + "Click rato 3.mp3")
                 };
+                // Grupos (14/12): todos los sonidos de cada carpeta suenan a la vez
+                a.ledgeGrab = Folder(SfxDir + "Agarre de esquina");
+                a.wallJumpGroup = Folder(SfxDir + "Salto de pared");
+                a.jumpApex = Folder(SfxDir + "Mitad salto y mitad caida");
+                a.fallDeath = Folder(SfxDir + "Muerte caida");
+                a.spikeDeath = Folder(SfxDir + "Muerte globo");
                 EditorUtility.SetDirty(a);
                 log.AppendLine($"• {scene.name}: \"Sonido\" listo (música: {musicName}).");
             });
         }
 
         EditorUtility.DisplayDialog("Sonido", log + "\nEscenas guardadas. Dale a Play para oírlo.", "OK");
+    }
+
+    private static AudioClip[] Folder(string dir)
+    {
+        var list = new System.Collections.Generic.List<AudioClip>();
+        if (!AssetDatabase.IsValidFolder(dir)) { Debug.LogWarning("Sonido: no encuentro la carpeta " + dir); return list.ToArray(); }
+        foreach (string guid in AssetDatabase.FindAssets("t:AudioClip", new[] { dir }))
+        {
+            var c = AssetDatabase.LoadAssetAtPath<AudioClip>(AssetDatabase.GUIDToAssetPath(guid));
+            if (c != null) list.Add(c);
+        }
+        return list.ToArray();
     }
 
     private static AudioClip Clip(string path)

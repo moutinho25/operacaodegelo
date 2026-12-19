@@ -38,6 +38,23 @@ public class GameAudio : MonoBehaviour
     [Min(0f)] public float secondsIdleToComb = 5f;
     public AudioClip sleepLoop;
     [Range(0f, 1f)] public float sleepVolume = 0.5f;
+    [Header("Grupos (14/12): cada carpeta de Efectos suena entera a la vez")]
+    [Tooltip("Agarrarse a una esquina/borde (Efectos/Agarre de esquina).")]
+    public AudioClip[] ledgeGrab;
+    [Range(0f, 1f)] public float ledgeGrabVolume = 0.7f;
+    [Tooltip("Salto desde la pared (Efectos/Salto de pared). Si está vacío suena el salto normal.")]
+    public AudioClip[] wallJumpGroup;
+    [Range(0f, 1f)] public float wallJumpVolume = 0.7f;
+    [Tooltip("En lo más alto del salto, cuando deja de subir y empieza a caer (Efectos/Mitad salto y mitad caida).")]
+    public AudioClip[] jumpApex;
+    [Range(0f, 1f)] public float jumpApexVolume = 0.6f;
+    [Tooltip("Muerte por caída (Efectos/Muerte caida).")]
+    public AudioClip[] fallDeath;
+    [Range(0f, 1f)] public float fallDeathVolume = 0.8f;
+    [Tooltip("Muerte por pinchos: se hincha y revienta (Efectos/Muerte globo).")]
+    public AudioClip[] spikeDeath;
+    [Range(0f, 1f)] public float spikeDeathVolume = 0.8f;
+
     [Tooltip("Velocidad del fundido de los bucles (volumen por segundo).")]
     [Min(0.1f)] public float loopFadeSpeed = 8f;
 
@@ -64,7 +81,8 @@ public class GameAudio : MonoBehaviour
     private bool wasBackpackOpen;
     private float idleTime;
     private bool combPlayed;
-    private float checkpointBlend;   // 0 = música del nivel, 1 = música del checkpoint
+    private float checkpointBlend;
+    private bool rising;             // subiendo tras un salto (para el sonido de lo más alto)   // 0 = música del nivel, 1 = música del checkpoint
     private readonly List<RaycastResult> uiHits = new List<RaycastResult>();
 
     private void Awake()
@@ -102,7 +120,11 @@ public class GameAudio : MonoBehaviour
             backpack = player.GetComponentInParent<Backpack>();
             if (backpack == null) backpack = FindAnyObjectByType<Backpack>();
             player.OnStateChanged += HandleStateChanged;
-            if (respawn != null) respawn.OnLanded += HandleLanded;
+            if (respawn != null)
+            {
+                respawn.OnLanded += HandleLanded;
+                respawn.OnDied += HandleDied;
+            }
         }
         if (backpack != null) backpack.OnPenguinPurged += HandlePurged;
         checkpoints = FindObjectsByType<Checkpoint>();
@@ -116,7 +138,11 @@ public class GameAudio : MonoBehaviour
     private void OnDestroy()
     {
         if (player != null) player.OnStateChanged -= HandleStateChanged;
-        if (respawn != null) respawn.OnLanded -= HandleLanded;
+        if (respawn != null)
+        {
+            respawn.OnLanded -= HandleLanded;
+            respawn.OnDied -= HandleDied;
+        }
         if (backpack != null) backpack.OnPenguinPurged -= HandlePurged;
     }
 
@@ -125,12 +151,38 @@ public class GameAudio : MonoBehaviour
         // Salto desde la pared, o salto normal (pasa a "en el aire" subiendo deprisa)
         bool jumped = next == PlayerState.WallJump
             || (next == PlayerState.Fall && playerRb != null && playerRb.linearVelocity.y > player.jumpForce * 0.5f);
-        if (jumped) PlayOneShot(jump, jumpVolume);
+        if (next == PlayerState.WallJump && HasClips(wallJumpGroup)) PlayGroup(wallJumpGroup, wallJumpVolume);
+        else if (jumped) PlayOneShot(jump, jumpVolume);
+        if (jumped) rising = true;
+        if (next != PlayerState.Fall && next != PlayerState.WallJump) rising = false;
+
+        // Agarrarse a un borde (no al pasar de colgado a subir)
+        if (next == PlayerState.LedgeHang && previous != PlayerState.LedgeClimb)
+            PlayGroup(ledgeGrab, ledgeGrabVolume);
+    }
+
+    private void HandleDied()
+    {
+        rising = false;
+        if (respawn == null) return;
+        if (respawn.LastDeathCause == DeathCause.Fall) PlayGroup(fallDeath, fallDeathVolume);
+        else if (respawn.LastDeathCause == DeathCause.Spikes) PlayGroup(spikeDeath, spikeDeathVolume);
+    }
+
+    private static bool HasClips(AudioClip[] clips) => clips != null && clips.Length > 0;
+
+    // Todos los sonidos del grupo a la vez
+    private void PlayGroup(AudioClip[] clips, float volume)
+    {
+        if (clips == null) return;
+        foreach (AudioClip c in clips) PlayOneShot(c, volume);
     }
 
     private void HandleLanded(float fallen)
     {
-        if (fallen >= minLandHeight) PlayOneShot(land, landVolume);
+        // Si la caída mata, suena el grupo de muerte por caída en vez del aterrizaje
+        bool fatal = respawn != null && respawn.fatalFallHeight > 0f && fallen > respawn.fatalFallHeight;
+        if (fallen >= minLandHeight && !fatal) PlayOneShot(land, landVolume);
     }
 
     private void HandlePurged(PenguinData penguin, bool wasInfiltrator) => PlayOneShot(purge, purgeVolume);
@@ -145,6 +197,7 @@ public class GameAudio : MonoBehaviour
         float dt = Time.unscaledDeltaTime;
         UpdateMusic(dt);
         UpdatePlayerLoops(dt);
+        UpdateJumpApex();
         UpdateBackpack();
         UpdateClicks();
     }
@@ -197,6 +250,16 @@ public class GameAudio : MonoBehaviour
             idleTime = 0f;
             if (!asleep) combPlayed = false;
             if (combSrc.isPlaying) combSrc.Stop();
+        }
+    }
+
+    private void UpdateJumpApex()
+    {
+        if (!rising || playerRb == null) return;
+        if (playerRb.linearVelocity.y <= 0f)
+        {
+            rising = false;
+            PlayGroup(jumpApex, jumpApexVolume);
         }
     }
 

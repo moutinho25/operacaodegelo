@@ -6904,6 +6904,29 @@ MonoBehaviour:
   secondsIdleToComb: 5
   sleepLoop: {fileID: 8300000, guid: 172f2206de369ae4287d15f90f25487b, type: 3}
   sleepVolume: 0.5
+  ledgeGrab:
+  - {fileID: 8300000, guid: 4fcc40ca7cb4bf843b411bc09ae022ba, type: 3}
+  - {fileID: 8300000, guid: 421f6cf16bf3f4e4c8342121a72bb742, type: 3}
+  ledgeGrabVolume: 0.7
+  wallJumpGroup:
+  - {fileID: 8300000, guid: 41e6989096454874bb8597c3a3f438f5, type: 3}
+  - {fileID: 8300000, guid: 4c9baa2d5a7506a49ba2b3662d46bd9e, type: 3}
+  wallJumpVolume: 0.7
+  jumpApex:
+  - {fileID: 8300000, guid: 9770d397b166d5f4589320ba4f8dccbc, type: 3}
+  jumpApexVolume: 0.6
+  fallDeath:
+  - {fileID: 8300000, guid: 6789c879abb3ad740b0916330516bd3f, type: 3}
+  - {fileID: 8300000, guid: 96e4375c1d92e484fa22cae49b1bdc83, type: 3}
+  - {fileID: 8300000, guid: 8dec1f75217fbc040859e2ee1f87caaa, type: 3}
+  fallDeathVolume: 0.8
+  spikeDeath:
+  - {fileID: 8300000, guid: d8800eb2611cf16488915c61c2b84398, type: 3}
+  - {fileID: 8300000, guid: a3b60dee6558ac1458d773b67627f7c0, type: 3}
+  - {fileID: 8300000, guid: 9e3e12e4072bcad4ba2f8db7c04838f0, type: 3}
+  - {fileID: 8300000, guid: 04fad10aca99af840bc3d750ae7fe540, type: 3}
+  - {fileID: 8300000, guid: 1dfebd4737443c740a2e434e2955f4a8, type: 3}
+  spikeDeathVolume: 0.8
   loopFadeSpeed: 8
   openBackpack: {fileID: 8300000, guid: 9e373b9247ecc184ca7dbbd4500e3fa4, type: 3}
   backpackVolume: 0.7
